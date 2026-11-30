@@ -836,6 +836,26 @@ export default function AdminDashboardPage() {
     await saveUpdatedCategories(next, `🗑️ 已刪除會議種類「${cat.name}」`);
   };
 
+  const handleCopyAdminGeminiPrompt = async () => {
+    const titleLine = voiceMeetingTitle ? `會議標題：${voiceMeetingTitle}\n` : '';
+    const promptText = `請幫我將這份【新樓基督教醫院・影像醫學科】的會議錄音檔／手寫稿照片，精準轉譯並整理為繁體中文會議紀錄：\n${titleLine}1. 請自動修正放射科專業術語與科內人員姓名（如：許志賢、林宜蓁、鄭義成、潘俊儒、品保、輻防、CT、MRI、ACR假體、EPA、PACS、HIS、RIS、管球、鉛屏風）。\n2. 請依序輸出以下 4 個區塊（方便我直接貼回會議系統整理）：\n【議程項目】\n【討論重點】\n【會議決議】\n【待辦追蹤事項（含負責人與預計完成日）】\n3. 最後請附上「完整語音逐字稿（繁體中文）」。`;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(promptText);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = promptText;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      showToast('📋 已複製 Gemini 專用轉譯指令！請打開手機／網頁 Gemini 上傳錄音檔或手寫稿並貼上送出，完成後再貼回下方文字框。');
+    } catch {
+      alert('無法自動複製，請手動複製：\n\n' + promptText);
+    }
+  };
+
   // ==================== Tab 2: 語音/手寫稿轉會議紀錄 & 講完後自動修正詞句 ====================
   const handlePolishTranscript = async (textOverride = null, silentIfEmpty = false) => {
     const raw = (textOverride !== null ? textOverride : rawTranscript || '').trim();
@@ -4563,6 +4583,23 @@ export default function AdminDashboardPage() {
               <Cloud size={18} />{' '}
               {savingDraftInbox ? (adminDraftProgress || '正在分段暫存至雲端...') : '☁️ 暫存語音＋手寫稿至雲端（支援長錄音分段上傳）'}
             </button>
+            {(adminRole === 'deputy' || adminRole === 'maintainer') && (
+              <button
+                type="button"
+                onClick={handleCopyAdminGeminiPrompt}
+                className="btn btn-secondary"
+                style={{
+                  padding: '0.78rem 1.15rem',
+                  fontSize: '0.92rem',
+                  background: '#eef2ff',
+                  color: '#4338ca',
+                  borderColor: '#a5b4fc'
+                }}
+                title="複製專屬提示詞，可直接貼到手機 Gemini App 免費轉譯錄音檔與手寫稿"
+              >
+                📋 複製 Gemini 專用轉譯指令（手機 Gemini 免 API 用）
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
