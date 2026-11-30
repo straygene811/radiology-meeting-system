@@ -90,7 +90,7 @@ export default function AdminLoginPage() {
           }}
         >
           <div style={{ fontWeight: 700, color: '#334155', marginBottom: '0.45rem' }}>
-            🔑 快速帶入角色帳號（與影醫科問卷系統相同）：
+            🔑 快速帶入管理角色帳號（技術主任、副組長、系統管理者皆可維護各會議組織名單）：
           </div>
           <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
             <button
@@ -99,7 +99,7 @@ export default function AdminLoginPage() {
               className="btn btn-secondary"
               style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem' }}
             >
-              👔 主任簽核 (x7260)
+              👔 技術主任 / 主任 (x7260)
             </button>
             <button
               type="button"
@@ -107,7 +107,7 @@ export default function AdminLoginPage() {
               className="btn btn-secondary"
               style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem' }}
             >
-              📝 副組長/紀錄人 (x3137a)
+              📝 副組長 (x3137a)
             </button>
             <button
               type="button"
@@ -115,7 +115,7 @@ export default function AdminLoginPage() {
               className="btn btn-secondary"
               style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem' }}
             >
-              🛠️ 系統維護 (x3137)
+              🛠️ 系統管理者 (x3137)
             </button>
           </div>
         </div>

@@ -67,6 +67,32 @@ export async function POST(request) {
         return NextResponse.json({ error: '會議標題不能為空' }, { status: 400 });
       }
 
+      const [currentSettings, staffList] = await Promise.all([
+        db.read('settings.json'),
+        db.read('staff.json')
+      ]);
+      const catList = currentSettings?.meetingCategories || [];
+      const targetCat = catList.find((c) => c.id === (meeting.category || 'dept'));
+      const creatorName = String(initiatedBy || meeting.recorder || '潘俊儒').trim();
+
+      // 若為一般前台成員發起會議，驗證該成員是否屬於該會議組織名單
+      if (!role && action === 'staff_create_meeting' && targetCat && Array.isArray(targetCat.members)) {
+        const staffObj = (staffList || []).find((s) => s.name === creatorName);
+        const titleNote = `${staffObj?.title || ''} ${staffObj?.note || ''}`;
+        const isSupervisor =
+          ['director', 'chair', 'deputy', 'admin'].includes(staffObj?.role) ||
+          titleNote.includes('主任') ||
+          titleNote.includes('副組長') ||
+          titleNote.includes('系統管理') ||
+          ['許志賢', '林宜蓁', '鄭義成', '潘俊儒'].includes(creatorName);
+        if (!isSupervisor && !targetCat.members.includes(creatorName)) {
+          return NextResponse.json(
+            { error: `您目前不在「${targetCat.shortName || targetCat.name}」參與人員名單內，僅能於所屬會議組織發起會議！` },
+            { status: 403 }
+          );
+        }
+      }
+
       const nowIso = new Date().toISOString();
       const idx = meetings.findIndex((m) => m.id === meeting.id);
       const parsedYear = parseInt((meeting.date || '2026').slice(0, 4), 10) || 2026;
@@ -108,8 +134,10 @@ export async function POST(request) {
         savedMeeting = meetings[idx];
       } else {
         const newId = meeting.id || `MTG-${computedRocYear}-${Date.now().toString().slice(-4)}`;
-        const creatorName = initiatedBy || meeting.recorder || '潘俊儒';
         const initialStatus = meeting.status || (action === 'staff_create_meeting' ? 'in_progress' : 'published');
+        const orgMembers = Array.isArray(targetCat?.members) && targetCat.members.length > 0
+          ? targetCat.members
+          : meeting.presentStaffNames || [];
         const newMeeting = {
           id: newId,
           title: meeting.title.trim(),
@@ -126,7 +154,8 @@ export async function POST(request) {
           isArchived: Boolean(meeting.isArchived),
           reopenedForStaff: meeting.reopenedForStaff || [],
           targetGroups: Array.isArray(meeting.targetGroups) && meeting.targetGroups.length > 0 ? meeting.targetGroups : ['全科人員'],
-          expectedCount: Number(meeting.expectedCount) || (meeting.presentStaffNames?.length || 18),
+          expectedSigners: orgMembers,
+          expectedCount: Number(meeting.expectedCount) || (meeting.presentStaffNames?.length || orgMembers.length || 18),
           presentStaffNames: meeting.presentStaffNames || [],
           leaveStaffNames: meeting.leaveStaffNames || [],
           agendaItems: meeting.agendaItems || [],

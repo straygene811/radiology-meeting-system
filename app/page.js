@@ -180,6 +180,7 @@ export default function HomePage() {
   const [frontendCloudDrafts, setFrontendCloudDrafts] = useState([]);
   const [loadingFrontendCloudDrafts, setLoadingFrontendCloudDrafts] = useState(false);
   const [showCloudTranscriptPicker, setShowCloudTranscriptPicker] = useState(false);
+  const [adminRole, setAdminRole] = useState(null);
   const speechRecRef = useRef(null);
   const wantVoiceListeningRef = useRef(false);
   const voiceTimerRef = useRef(null);
@@ -221,6 +222,69 @@ export default function HomePage() {
     return false;
   };
 
+  // 判斷登入者是否為「技術主任、副組長、系統管理者或科主任」（可檢視與發起所有會議組織，並可維護各會議參與人員名單）
+  const isSupervisorOrAdminUser = (user) => {
+    if (adminRole) return true;
+    if (!user) return false;
+    if (['director', 'chair', 'deputy', 'admin'].includes(user.role)) return true;
+    const titleAndNote = `${user.title || ''} ${user.note || ''}`;
+    if (titleAndNote.includes('主任') || titleAndNote.includes('副組長') || titleAndNote.includes('系統管理')) return true;
+    if (['許志賢', '林宜蓁', '鄭義成', '潘俊儒'].includes(user.name)) return true;
+    return false;
+  };
+
+  // 判斷某成員是否屬於指定「會議組織 (catId)」之參與人員名單
+  const isUserMemberOfCategory = (catId, user) => {
+    if (!user) return false;
+    if (isSupervisorOrAdminUser(user)) return true;
+    const cat = (settings.meetingCategories || []).find((c) => c.id === catId);
+    if (!cat || !Array.isArray(cat.members)) return true;
+    return cat.members.includes(user.name);
+  };
+
+  // 判斷某成員是否有權限看到該場會議（僅能看到所屬會議組織之會議；主管與該會議記錄人/主席/已簽到簽核者例外可見）
+  const canUserAccessMeetingByOrg = (m, user) => {
+    if (!m || !user) return false;
+    if (isSupervisorOrAdminUser(user)) return true;
+    if (isUserMemberOfCategory(m.category, user)) return true;
+    if (user.name === m.recorder || user.name === m.initiatedBy || user.name === m.chair) return true;
+    if (Boolean(m.signatures?.[user.name]) || Boolean(m.checkins?.[user.name])) return true;
+    return false;
+  };
+
+  // 判斷成員是否為「該場舊會議發布後才新加入該會議組織之成員」（免簽核舊的歷史紀錄，但可於歷史專區檢閱舊紀錄）
+  const isUserExemptFromOldMeetingSign = (m, user) => {
+    if (!m || !user) return false;
+    const userName = typeof user === 'string' ? user : user.name;
+    if (!userName) return false;
+    if (Boolean(m.signatures?.[userName])) return false;
+    if ((m.reopenedForStaff || []).includes(userName)) return false;
+
+    const cat = (settings.meetingCategories || []).find((c) => c.id === m.category);
+    const joinedIso = cat?.memberJoinedAt?.[userName];
+    if (joinedIso) {
+      const mtgTimeStr =
+        m.approvalChain?.directorApprovedAt ||
+        m.endedAt ||
+        m.createdAt ||
+        (m.date ? `${m.date}T23:59:59+08:00` : null);
+      if (!mtgTimeStr || new Date(joinedIso).getTime() > new Date(mtgTimeStr).getTime()) {
+        return true;
+      }
+    }
+
+    if (
+      Array.isArray(m.expectedSigners) &&
+      m.expectedSigners.length > 0 &&
+      !m.expectedSigners.includes(userName) &&
+      !(m.presentStaffNames || []).includes(userName)
+    ) {
+      return true;
+    }
+
+    return false;
+  };
+
   // 判斷登入者是否為本場會議之「記錄人 / 發起人 / 主席 / 主任」（可於會議進行中或退回時執行會議紀錄與結束會議）
   const isRecorderOrInitiator = (m, user) => {
     if (!m || !user) return false;
@@ -232,9 +296,9 @@ export default function HomePage() {
     );
   };
 
-  // 判斷登入者是否可查閱該場會議之完整會議紀錄內容（待技術主任確認無誤按「公布」後，其他人員才能去查閱）
+  // 判斷登入者是否可查閱該場會議之完整會議紀錄內容（須屬於該會議組織，且待技術主任確認無誤按「公布」後其他人員才能查閱）
   const canViewMeetingMinutesContent = (m, user) => {
-    if (!m) return false;
+    if (!m || !canUserAccessMeetingByOrg(m, user)) return false;
     if (m.status === 'published' || !m.status) return true;
     return isRecorderOrInitiator(m, user) || isTechDirectorOrSupervisor(user);
   };
@@ -242,7 +306,9 @@ export default function HomePage() {
   // 判斷某場會議對該名同仁而言，是否顯示於「首頁」或「歷史紀錄專區」
   const isMeetingPendingForUser = (m, user) => {
     if (!user || !m) return false;
-    // 1. 會議進行中 (in_progress)：全員皆可在首頁看到並點選進入（同仁先做現場簽到，記錄人點選進入執行會議紀錄）
+    // 0. 必須屬於該會議組織（或為主管/本場記錄人）才可見
+    if (!canUserAccessMeetingByOrg(m, user)) return false;
+    // 1. 會議進行中 (in_progress)：該會議組織成員皆可在首頁看到並點選進入（同仁先做現場簽到，記錄人點選進入執行會議紀錄）
     if (m.status === 'in_progress') {
       return true;
     }
@@ -254,23 +320,28 @@ export default function HomePage() {
     if (m.status === 'pending_review' || m.status === 'pending_chair' || m.status === 'pending_director') {
       return isTechDirectorOrSupervisor(user) || isRecorderOrInitiator(m, user);
     }
-    // 4. 技術主任已確認公布 (published)：開放全科同仁查閱與簽認
+    // 4. 技術主任已確認公布 (published)：開放該會議組織成員查閱與簽認
     const isSignedByMe = Boolean(m.signatures?.[user.name]);
     if (isSignedByMe) return false; // 已簽核過的就不會顯示在首頁！
     const isReopenedForMe = (m.reopenedForStaff || []).includes(user.name);
     if (isReopenedForMe) return true; // 管理員退回重簽，強制顯示於首頁
     if (m.isArchived) return false; // 已結案歸檔至歷史專區
+    // 5. 若為該會議發布後才新加入該會議組織之成員：不需補簽核舊的歷史紀錄（直接歸入歷史專區供檢閱）
+    if (isUserExemptFromOldMeetingSign(m, user)) return false;
     return m.status === 'published' || !m.status;
   };
 
   const isMeetingInHistoryForUser = (m, user) => {
     if (!m) return false;
+    if (user && !canUserAccessMeetingByOrg(m, user)) return false;
     // 尚未經技術主任確認公布的會議（in_progress / returned / pending_review），不列入歷史紀錄專區
     if (m.status && m.status !== 'published') return false;
     if (!user) return true;
     const isSignedByMe = Boolean(m.signatures?.[user.name]);
     if (isSignedByMe) return true; // 已簽核過自動進入歷史紀錄專區
     if (m.isArchived && !(m.reopenedForStaff || []).includes(user.name)) return true; // 管理員結案歸檔之歷史會議
+    // 後續新加入該會議組織之成員：不須簽核舊紀錄，但可直接在歷史紀錄專區檢閱舊紀錄
+    if (isUserExemptFromOldMeetingSign(m, user)) return true;
     return false;
   };
 
@@ -283,6 +354,7 @@ export default function HomePage() {
       setMeetings(loadedMeetings);
       setStaffList(loadedStaff);
       setSettings(data.settings || {});
+      setAdminRole(data.adminRole || null);
 
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
@@ -503,6 +575,8 @@ export default function HomePage() {
   const handleLogoutStaff = () => {
     setCurrentUser(null);
     setLoginInput('');
+    setCategoryFilter('ALL');
+    setActiveMeetingId(null);
     if (typeof window !== 'undefined') {
       localStorage.removeItem('rad_mtg_staff_user');
     }
@@ -671,22 +745,43 @@ export default function HomePage() {
 
   // ==================== 同仁前台「STEP 1：發起新會議 (initiate)」與「STEP 2：點選進入執行會議紀錄 (record)」功能 ====================
   const openStaffMeetingCreator = (existingMeeting = null, targetMode = null) => {
+    const allowedCats = (settings.meetingCategories || []).filter((c) =>
+      isUserMemberOfCategory(c.id, currentUser)
+    );
+    if (!existingMeeting && allowedCats.length === 0) {
+      alert('您目前尚未被加入任何會議組織名單，無法發起會議；請洽技術主任、副組長或系統管理者設定！');
+      return;
+    }
+
     const allActiveNames = staffList.filter((s) => s.status !== '離職').map((s) => s.name);
     const activeNames = staffList.filter((s) => s.status === '在職').map((s) => s.name);
-    const defaultLeaveNames = allActiveNames.filter((n) => !activeNames.includes(n));
     const todayStr = new Date().toISOString().slice(0, 10);
     const rocYr = String(new Date().getFullYear() - 1911);
-    const defaultCat = categoryFilter !== 'ALL' ? categoryFilter : 'dept';
+    const defaultCatObj =
+      (categoryFilter !== 'ALL' && allowedCats.find((c) => c.id === categoryFilter)) ||
+      allowedCats[0] ||
+      (settings.meetingCategories || [])[0];
+    const defaultCat = defaultCatObj?.id || 'dept';
+    const orgMemberNames =
+      Array.isArray(defaultCatObj?.members) && defaultCatObj.members.length > 0
+        ? defaultCatObj.members.filter((n) => allActiveNames.includes(n))
+        : activeNames;
+    const defaultLeaveNames = orgMemberNames.filter((n) => !activeNames.includes(n));
     setCustomAttendeeInput('');
 
     if (existingMeeting) {
       const copy = JSON.parse(JSON.stringify(existingMeeting));
+      const existingCatObj = (settings.meetingCategories || []).find((c) => c.id === copy.category);
+      const existingOrgNames =
+        Array.isArray(existingCatObj?.members) && existingCatObj.members.length > 0
+          ? existingCatObj.members.filter((n) => allActiveNames.includes(n))
+          : allActiveNames;
       const checkedInNames = Object.keys(copy.checkins || {});
       const curPresent = Array.from(new Set([...(copy.presentStaffNames || []), ...checkedInNames]));
       copy.presentStaffNames = curPresent;
       const rawLeave = Array.isArray(copy.leaveStaffNames) ? copy.leaveStaffNames : [];
       copy.leaveStaffNames = Array.from(
-        new Set([...rawLeave, ...allActiveNames.filter((n) => !curPresent.includes(n))].filter((n) => !curPresent.includes(n)))
+        new Set([...rawLeave, ...existingOrgNames.filter((n) => !curPresent.includes(n))].filter((n) => !curPresent.includes(n)))
       );
       setStaffDraftMeeting(copy);
       setVoiceQuickText(existingMeeting.rawTranscript || '');
@@ -697,7 +792,7 @@ export default function HomePage() {
     } else {
       setStaffDraftMeeting({
         id: '',
-        title: `${rocYr} 年新樓醫院影像醫學科 會議紀錄`,
+        title: `${rocYr} 年新樓醫院影像醫學科 ${defaultCatObj?.shortName || '會議'}紀錄`,
         category: defaultCat,
         date: todayStr,
         time: '12:30',
@@ -709,8 +804,8 @@ export default function HomePage() {
         status: 'in_progress',
         isArchived: false,
         targetGroups: ['全科人員'],
-        expectedCount: allActiveNames.length || activeNames.length || 22,
-        presentStaffNames: activeNames,
+        expectedCount: orgMemberNames.length || activeNames.length || 22,
+        presentStaffNames: orgMemberNames.filter((n) => activeNames.includes(n)),
         leaveStaffNames: defaultLeaveNames,
         agendaItems: ['1. 主席報告事項', '2. 本次會議討論事項'],
         discussionSections: [
@@ -1712,15 +1807,28 @@ export default function HomePage() {
     (a, b) => Number(b) - Number(a)
   );
 
-  // 計算單場會議的已簽核與未簽核人數
+  // 該登入成員所屬、有權限檢視與發起之會議組織清單
+  const userAllowedCategories = (settings.meetingCategories || []).filter((cat) =>
+    isUserMemberOfCategory(cat.id, currentUser)
+  );
+
+  // 計算單場會議的已簽核與未簽核人數（依該會議組織成員名單計算，且排除該場會議發布後才新加入之免簽成員）
   const getMeetingSignCounts = (m) => {
     const signedMap = m.signatures || {};
     const signedCount = Object.keys(signedMap).length;
     const inServiceNames = staffList.filter((s) => s.status === '在職').map((s) => s.name);
+    const cat = (settings.meetingCategories || []).find((c) => c.id === m.category);
+    const orgInServiceNames =
+      Array.isArray(m.expectedSigners) && m.expectedSigners.length > 0
+        ? m.expectedSigners.filter((n) => inServiceNames.includes(n))
+        : Array.isArray(cat?.members) && cat.members.length > 0
+        ? cat.members.filter((n) => inServiceNames.includes(n))
+        : inServiceNames;
+    const eligibleOrgNames = orgInServiceNames.filter((n) => !isUserExemptFromOldMeetingSign(m, n));
     const targetPool =
       m.isArchived && (m.reopenedForStaff || []).length === 0
         ? Array.from(new Set([...(m.presentStaffNames || []), ...Object.keys(signedMap)]))
-        : Array.from(new Set([...inServiceNames, ...(m.presentStaffNames || [])]));
+        : Array.from(new Set([...eligibleOrgNames, ...(m.presentStaffNames || [])]));
     const unsignedCount = Math.max(0, targetPool.filter((n) => !signedMap[n]).length);
     return { signedCount, unsignedCount };
   };
@@ -2312,6 +2420,20 @@ export default function HomePage() {
           >
             📝 問卷系統
           </button>
+          {isSupervisorOrAdminUser(currentUser) && (
+            <Link
+              href="/admin/dashboard?tab=categories"
+              className="btn"
+              style={{
+                padding: '0.5rem 0.9rem',
+                fontSize: '0.85rem',
+                background: '#1e40af',
+                color: '#ffffff'
+              }}
+            >
+              🏛️ 會議組織名單維護
+            </Link>
+          )}
           <Link href="/admin/login" className="btn btn-purple" style={{ padding: '0.5rem 0.9rem', fontSize: '0.85rem' }}>
             <ShieldCheck size={16} /> 後台管理 / 歷史專區維護
           </Link>
@@ -2574,8 +2696,8 @@ export default function HomePage() {
               cursor: 'pointer'
             }}
           >
-            <option value="ALL">全部會議種類 ({baseZoneMeetings.length})</option>
-            {(settings.meetingCategories || []).map((cat) => {
+            <option value="ALL">全部所屬會議 ({baseZoneMeetings.length})</option>
+            {userAllowedCategories.map((cat) => {
               const countInCat = baseZoneMeetings.filter((m) => m.category === cat.id).length;
               return (
                 <option key={cat.id} value={cat.id}>
@@ -3188,16 +3310,30 @@ export default function HomePage() {
 
               {(!activeMeeting.status || activeMeeting.status === 'published') && (
                 <>
-                  {!isCurrentMeetingSigned && (
-                    <button
-                      type="button"
-                      onClick={() => handleSignMeeting(activeMeeting.id, 'sign', null, '已詳閱並確認會議紀錄')}
-                      className="btn btn-success"
-                      disabled={signingLoading}
-                      style={{ padding: '0.5rem 0.95rem', fontSize: '0.86rem' }}
+                  {!isCurrentMeetingSigned && isUserExemptFromOldMeetingSign(activeMeeting, currentUser) ? (
+                    <span
+                      className="badge"
+                      style={{
+                        background: '#e0f2fe',
+                        color: '#0369a1',
+                        padding: '0.45rem 0.85rem',
+                        fontSize: '0.82rem'
+                      }}
                     >
-                      <Check size={16} /> ⚡ 一鍵簽認已閱（簽完移入歷史專區）
-                    </button>
+                      👀 新加入成員檢閱模式（舊紀錄免補簽核）
+                    </span>
+                  ) : (
+                    !isCurrentMeetingSigned && (
+                      <button
+                        type="button"
+                        onClick={() => handleSignMeeting(activeMeeting.id, 'sign', null, '已詳閱並確認會議紀錄')}
+                        className="btn btn-success"
+                        disabled={signingLoading}
+                        style={{ padding: '0.5rem 0.95rem', fontSize: '0.86rem' }}
+                      >
+                        <Check size={16} /> ⚡ 一鍵簽認已閱（簽完移入歷史專區）
+                      </button>
+                    )
                   )}
                   <button
                     type="button"
@@ -4938,16 +5074,47 @@ export default function HomePage() {
               </div>
 
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label>會議紀錄種類（含「其它會議」） *</label>
+                <label>所屬會議組織（僅列出您可發起之會議組織） *</label>
                 <select
                   value={staffDraftMeeting.category}
-                  onChange={(e) => setStaffDraftMeeting({ ...staffDraftMeeting, category: e.target.value })}
+                  onChange={(e) => {
+                    const nextCatId = e.target.value;
+                    const catObj = (settings.meetingCategories || []).find((c) => c.id === nextCatId);
+                    if (modalMode === 'initiate' && catObj && Array.isArray(catObj.members) && catObj.members.length > 0) {
+                      const inService = staffList.filter((s) => s.status === '在職').map((s) => s.name);
+                      const allActive = staffList.filter((s) => s.status !== '離職').map((s) => s.name);
+                      const orgActive = catObj.members.filter((n) => allActive.includes(n));
+                      const nextPresent = orgActive.filter((n) => inService.includes(n));
+                      const nextLeave = orgActive.filter((n) => !inService.includes(n));
+                      setStaffDraftMeeting({
+                        ...staffDraftMeeting,
+                        category: nextCatId,
+                        presentStaffNames: nextPresent,
+                        leaveStaffNames: nextLeave,
+                        expectedCount: orgActive.length || nextPresent.length
+                      });
+                    } else {
+                      setStaffDraftMeeting({ ...staffDraftMeeting, category: nextCatId });
+                    }
+                  }}
                 >
-                  {(settings.meetingCategories || []).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
+                  {(() => {
+                    const options =
+                      userAllowedCategories.some((c) => c.id === staffDraftMeeting.category) ||
+                      userAllowedCategories.length === 0
+                        ? userAllowedCategories.length > 0
+                          ? userAllowedCategories
+                          : settings.meetingCategories || []
+                        : [
+                            ...userAllowedCategories,
+                            ...(settings.meetingCategories || []).filter((c) => c.id === staffDraftMeeting.category)
+                          ];
+                    return options.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ));
+                  })()}
                 </select>
               </div>
 
@@ -5027,9 +5194,13 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* 出席人員 & 值班/休假人員 雙向相反連動面板（支援手動新增出席人員） */}
+            {/* 出席人員 & 值班/休假人員 雙向相反連動面板（依所屬會議組織成員名單自動帶入，並支援手動新增出席人員） */}
             {(() => {
-              const baseStaffNames = activeStaffList.map((s) => s.name);
+              const draftCatObj = (settings.meetingCategories || []).find((c) => c.id === staffDraftMeeting.category);
+              const baseStaffNames =
+                Array.isArray(draftCatObj?.members) && draftCatObj.members.length > 0
+                  ? activeStaffList.filter((s) => draftCatObj.members.includes(s.name)).map((s) => s.name)
+                  : activeStaffList.map((s) => s.name);
               const curPresent = staffDraftMeeting.presentStaffNames || [];
               const rawLeave = staffDraftMeeting.leaveStaffNames || [];
               const customNames = [...curPresent, ...rawLeave].filter(

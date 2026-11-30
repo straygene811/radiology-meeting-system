@@ -159,11 +159,13 @@ export default function AdminDashboardPage() {
   // 【F】Power BI 連動狀態
   const [pushingPowerBi, setPushingPowerBi] = useState(false);
 
-  // Tab: Categories Manager State (增減會議紀錄種類)
+  // Tab: Categories Manager State (增減會議組織與參與人員名單維護)
   const [newCatName, setNewCatName] = useState('');
   const [newCatShortName, setNewCatShortName] = useState('');
   const [newCatColorIdx, setNewCatColorIdx] = useState(0);
   const [newCatTemplate, setNewCatTemplate] = useState('dept');
+  const [newCatMembers, setNewCatMembers] = useState([]);
+  const [expandedCatId, setExpandedCatId] = useState('dept');
 
   // Tab 2: Voice & AI Studio State
   const [voiceCategory, setVoiceCategory] = useState('ccc');
@@ -286,6 +288,13 @@ export default function AdminDashboardPage() {
   };
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get('tab');
+      if (tabParam && ['meetings', 'categories', 'voice', 'approvals', 'staff', 'analytics', 'settings'].includes(tabParam)) {
+        setActiveTab(tabParam);
+      }
+    }
     loadDashboardData();
     return () => {
       stopVoiceRecording();
@@ -709,24 +718,97 @@ export default function AdminDashboardPage() {
   const handleAddCategory = async (e) => {
     e.preventDefault();
     if (!newCatName.trim()) {
-      alert('請輸入新會議種類名稱');
+      alert('請輸入新會議組織名稱');
       return;
     }
     const preset = COLOR_PRESETS[newCatColorIdx] || COLOR_PRESETS[0];
     const newId = `cat_${Date.now().toString().slice(-5)}`;
+    const activeNames = staff.filter((s) => s.status !== '離職').map((s) => s.name);
+    const initialMembers =
+      newCatMembers.length > 0 ? Array.from(new Set(newCatMembers)) : activeNames;
     const newCat = {
       id: newId,
       name: newCatName.trim(),
       shortName: (newCatShortName || newCatName).trim(),
       color: preset.color,
       badgeBg: preset.badgeBg,
-      templateType: newCatTemplate || 'dept'
+      templateType: newCatTemplate || 'dept',
+      members: initialMembers,
+      memberJoinedAt: {}
     };
 
     const nextCategories = [...(settings.meetingCategories || []), newCat];
-    await saveUpdatedCategories(nextCategories, `✅ 已新增會議種類「${newCat.name}」！`);
+    await saveUpdatedCategories(
+      nextCategories,
+      `✅ 已新增會議組織「${newCat.name}」（共含 ${initialMembers.length} 位參與成員）！`
+    );
     setNewCatName('');
     setNewCatShortName('');
+    setNewCatMembers([]);
+    setExpandedCatId(newId);
+  };
+
+  const handleToggleCategoryMember = (catIdx, staffName) => {
+    const list = [...(settings.meetingCategories || [])];
+    const target = { ...list[catIdx] };
+    const curMembers = Array.isArray(target.members) ? [...target.members] : [];
+    const curJoinedAt =
+      target.memberJoinedAt && typeof target.memberJoinedAt === 'object'
+        ? { ...target.memberJoinedAt }
+        : {};
+
+    if (curMembers.includes(staffName)) {
+      target.members = curMembers.filter((n) => n !== staffName);
+      delete curJoinedAt[staffName];
+    } else {
+      target.members = [...curMembers, staffName];
+      // 記錄新加入成員之加入時間：不需簽核舊的歷史紀錄，但可於歷史專區檢閱舊紀錄
+      curJoinedAt[staffName] = new Date().toISOString();
+    }
+    target.memberJoinedAt = curJoinedAt;
+    list[catIdx] = target;
+    setSettings({ ...settings, meetingCategories: list });
+  };
+
+  const handleBatchSetCategoryMembers = (catIdx, nextNames, markNewAsJoinedNow = true) => {
+    const list = [...(settings.meetingCategories || [])];
+    const target = { ...list[catIdx] };
+    const prevMembers = Array.isArray(target.members) ? target.members : [];
+    const prevJoinedAt =
+      target.memberJoinedAt && typeof target.memberJoinedAt === 'object'
+        ? { ...target.memberJoinedAt }
+        : {};
+    const uniqueNext = Array.from(new Set(nextNames));
+    const nowIso = new Date().toISOString();
+    const nextJoinedAt = {};
+    uniqueNext.forEach((n) => {
+      if (prevJoinedAt[n]) {
+        nextJoinedAt[n] = prevJoinedAt[n];
+      } else if (markNewAsJoinedNow && !prevMembers.includes(n)) {
+        nextJoinedAt[n] = nowIso;
+      }
+    });
+    target.members = uniqueNext;
+    target.memberJoinedAt = nextJoinedAt;
+    list[catIdx] = target;
+    setSettings({ ...settings, meetingCategories: list });
+  };
+
+  const handleToggleMemberExemptionBadge = (catIdx, staffName) => {
+    const list = [...(settings.meetingCategories || [])];
+    const target = { ...list[catIdx] };
+    const curJoinedAt =
+      target.memberJoinedAt && typeof target.memberJoinedAt === 'object'
+        ? { ...target.memberJoinedAt }
+        : {};
+    if (curJoinedAt[staffName]) {
+      delete curJoinedAt[staffName];
+    } else {
+      curJoinedAt[staffName] = new Date().toISOString();
+    }
+    target.memberJoinedAt = curJoinedAt;
+    list[catIdx] = target;
+    setSettings({ ...settings, meetingCategories: list });
   };
 
   const handleMoveCategory = async (idx, direction) => {
@@ -1723,9 +1805,9 @@ export default function AdminDashboardPage() {
             <span className="badge" style={{ background: '#dbeafe', color: '#1e40af' }}>
               登入權限：
               {adminRole === 'maintainer'
-                ? '系統維護人員 (x3137)'
+                ? '系統管理者 (x3137)'
                 : adminRole === 'manager'
-                ? '科主任 / 主管 (x7260)'
+                ? '技術主任 / 科主任 (x7260)'
                 : '副組長 / 會議紀錄人 (x3137a)'}
             </span>
           </div>
@@ -1773,7 +1855,7 @@ export default function AdminDashboardPage() {
       >
         {[
           { id: 'meetings', label: `📚 會議與歷史專區維護 (${meetings.length})` },
-          { id: 'categories', label: `🏷️ 會議種類管理 (${(settings.meetingCategories || []).length})` },
+          { id: 'categories', label: `🏛️ 會議組織與成員名單 (${(settings.meetingCategories || []).length})` },
           { id: 'voice', label: '🎙️ 語音轉會議紀錄 (AI)' },
           { id: 'approvals', label: '✍️ 審核、重啟簽核與催簽' },
           { id: 'staff', label: `👥 人員維護 (${staff.length})` },
@@ -3554,24 +3636,29 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* ==================== TAB: 🏷️ 會議紀錄種類維護 (增減/改名/排序會議種類) ==================== */}
+      {/* ==================== TAB: 🏛️ 會議組織與參與人員名單維護 (增減會議組織 + 維護各會議參與人員名單) ==================== */}
       {activeTab === 'categories' && (
         <div className="glass-panel animate-fade-in">
           <div style={{ marginBottom: '1.25rem' }}>
-            <h2 style={{ margin: '0 0 0.35rem 0', fontSize: '1.35rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Tags color="#2563eb" /> 🏷️ 會議紀錄種類維護（歷史紀錄專區分類管理）
-            </h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem' }}>
+              <h2 style={{ margin: '0 0 0.35rem 0', fontSize: '1.35rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Tags color="#2563eb" /> 🏛️ 會議組織與參與人員名單維護
+              </h2>
+              <span className="badge" style={{ background: '#dbeafe', color: '#1e40af', fontSize: '0.8rem', padding: '0.35rem 0.8rem' }}>
+                🔑 授權維護角色：技術主任 (x7260) ／ 副組長 (x3137a) ／ 系統管理者 (x3137)
+              </span>
+            </div>
             <p className="subtitle" style={{ margin: 0 }}>
-              您可於此自由新增、修改、調整順序或刪除會議紀錄種類。所有變更會立即同步至前台「📚 歷史紀錄專區」與「🎙️ 語音轉會議紀錄」選單！
+              可各自維護各會議組織的參與人員名單，或額外新增自訂會議組織。一般成員登入前台僅能於所屬會議組織發起會議與檢視紀錄；<strong>後續新加入成員將自動標記為「免簽舊歷史紀錄、但可於歷史專區檢閱舊紀錄」</strong>！
             </p>
           </div>
 
-          {/* 新增會議種類表單 */}
+          {/* 新增會議組織表單 */}
           <form onSubmit={handleAddCategory} className="card" style={{ marginBottom: '1.4rem', background: '#eff6ff', borderColor: '#93c5fd' }}>
-            <h3 style={{ margin: '0 0 0.85rem 0', fontSize: '1.08rem', color: '#1e3a8a' }}>➕ 新增會議紀錄種類</h3>
+            <h3 style={{ margin: '0 0 0.85rem 0', fontSize: '1.08rem', color: '#1e3a8a' }}>➕ 額外新增會議組織（並設定參與人員名單）</h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.85rem', marginBottom: '0.9rem' }}>
               <div>
-                <label>種類完整名稱 *</label>
+                <label>會議組織完整名稱 *</label>
                 <input
                   type="text"
                   required
@@ -3581,7 +3668,7 @@ export default function AdminDashboardPage() {
                 />
               </div>
               <div>
-                <label>頁籤顯示簡稱 *</label>
+                <label>下拉選單顯示簡稱 *</label>
                 <input
                   type="text"
                   value={newCatShortName}
@@ -3602,7 +3689,7 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            <div style={{ marginBottom: '0.95rem' }}>
+            <div style={{ marginBottom: '0.9rem' }}>
               <label>選擇標籤代表配色：</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                 {COLOR_PRESETS.map((preset, idx) => (
@@ -3627,96 +3714,370 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
+            {/* 新增會議組織時直接勾選初始參與成員 */}
+            <div style={{ marginBottom: '0.95rem', background: '#ffffff', padding: '0.8rem 0.95rem', borderRadius: '10px', border: '1px solid #bfdbfe' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.55rem' }}>
+                <label style={{ margin: 0, color: '#1e3a8a' }}>
+                  👥 初始參與人員名單（已勾選 {newCatMembers.length > 0 ? newCatMembers.length : staff.filter((s) => s.status !== '離職').length} 人；未勾選則預設全體在職同仁）：
+                </label>
+                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setNewCatMembers(staff.filter((s) => s.status !== '離職').map((s) => s.name))}
+                    className="btn btn-secondary"
+                    style={{ padding: '0.22rem 0.6rem', fontSize: '0.76rem' }}
+                  >
+                    全選在職
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewCatMembers(['許志賢', '林宜蓁', '鄭義成', '潘俊儒'])}
+                    className="btn btn-secondary"
+                    style={{ padding: '0.22rem 0.6rem', fontSize: '0.76rem' }}
+                  >
+                    僅選主管
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewCatMembers([])}
+                    className="btn btn-secondary"
+                    style={{ padding: '0.22rem 0.6rem', fontSize: '0.76rem' }}
+                  >
+                    重設
+                  </button>
+                </div>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                {staff
+                  .filter((s) => s.status !== '離職')
+                  .map((s) => {
+                    const selected = newCatMembers.includes(s.name);
+                    return (
+                      <button
+                        key={s.id || s.name}
+                        type="button"
+                        onClick={() =>
+                          setNewCatMembers((prev) =>
+                            prev.includes(s.name) ? prev.filter((n) => n !== s.name) : [...prev, s.name]
+                          )
+                        }
+                        style={{
+                          padding: '0.28rem 0.65rem',
+                          borderRadius: '999px',
+                          border: selected ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                          background: selected ? '#2563eb' : '#f8fafc',
+                          color: selected ? '#ffffff' : '#334155',
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {selected ? '✓ ' : '+ '}{s.name}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+
             <button type="submit" className="btn">
-              <Plus size={16} /> 確認新增會議種類
+              <Plus size={16} /> 確認新增會議組織
             </button>
           </form>
 
-          {/* 現有會議種類列表（支援直接修改名稱、上下排序、刪除） */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+          {/* 現有會議組織列表（支援維護各組織參與人員名單、直接修改名稱、上下排序、刪除） */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
             {(settings.meetingCategories || []).map((cat, idx) => {
               const count = meetings.filter((m) => m.category === cat.id).length;
+              const activeStaffMembers = staff.filter((s) => s.status !== '離職');
+              const catMembers = Array.isArray(cat.members)
+                ? cat.members
+                : activeStaffMembers.map((s) => s.name);
+              const joinedAtMap =
+                cat.memberJoinedAt && typeof cat.memberJoinedAt === 'object' ? cat.memberJoinedAt : {};
+              const isExpanded = expandedCatId === cat.id;
+
               return (
                 <div
                   key={cat.id}
                   className="card"
                   style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: '0.75rem',
-                    padding: '0.9rem 1.15rem'
+                    padding: '1rem 1.15rem',
+                    border: isExpanded ? `2px solid ${cat.color || '#2563eb'}` : '1px solid #cbd5e1'
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: 1, minWidth: '260px', flexWrap: 'wrap' }}>
-                    <span className="badge" style={{ background: cat.badgeBg, color: cat.color, fontSize: '0.85rem', padding: '0.35rem 0.8rem' }}>
-                      {cat.shortName || cat.name}
-                    </span>
-                    <input
-                      type="text"
-                      value={cat.name}
-                      onChange={(e) => {
-                        const list = [...settings.meetingCategories];
-                        list[idx] = { ...list[idx], name: e.target.value };
-                        setSettings({ ...settings, meetingCategories: list });
-                      }}
-                      style={{ maxWidth: '320px', fontWeight: 600 }}
-                    />
-                    <input
-                      type="text"
-                      value={cat.shortName || ''}
-                      onChange={(e) => {
-                        const list = [...settings.meetingCategories];
-                        list[idx] = { ...list[idx], shortName: e.target.value };
-                        setSettings({ ...settings, meetingCategories: list });
-                      }}
-                      placeholder="簡稱"
-                      style={{ maxWidth: '150px' }}
-                    />
-                    <span style={{ fontSize: '0.82rem', color: '#64748b' }}>
-                      目前收納 <strong>{count}</strong> 筆會議紀錄
-                    </span>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: '0.75rem'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', flex: 1, minWidth: '260px', flexWrap: 'wrap' }}>
+                      <span className="badge" style={{ background: cat.badgeBg, color: cat.color, fontSize: '0.85rem', padding: '0.35rem 0.8rem' }}>
+                        {cat.shortName || cat.name}
+                      </span>
+                      <input
+                        type="text"
+                        value={cat.name}
+                        onChange={(e) => {
+                          const list = [...settings.meetingCategories];
+                          list[idx] = { ...list[idx], name: e.target.value };
+                          setSettings({ ...settings, meetingCategories: list });
+                        }}
+                        style={{ maxWidth: '300px', fontWeight: 600 }}
+                      />
+                      <input
+                        type="text"
+                        value={cat.shortName || ''}
+                        onChange={(e) => {
+                          const list = [...settings.meetingCategories];
+                          list[idx] = { ...list[idx], shortName: e.target.value };
+                          setSettings({ ...settings, meetingCategories: list });
+                        }}
+                        placeholder="簡稱"
+                        style={{ maxWidth: '140px' }}
+                      />
+                      <span style={{ fontSize: '0.82rem', color: '#0369a1', fontWeight: 700 }}>
+                        👥 參與成員：{catMembers.length} 人
+                      </span>
+                      <span style={{ fontSize: '0.82rem', color: '#64748b' }}>
+                        （收納 <strong>{count}</strong> 筆會議）
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedCatId(isExpanded ? '' : cat.id)}
+                        className="btn"
+                        style={{
+                          padding: '0.35rem 0.8rem',
+                          fontSize: '0.8rem',
+                          background: isExpanded ? '#0f172a' : '#2563eb',
+                          color: '#ffffff'
+                        }}
+                      >
+                        👥 {isExpanded ? '收合名單' : `維護參與人員名單 (${catMembers.length}人)`}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMoveCategory(idx, -1)}
+                        disabled={idx === 0}
+                        className="btn btn-secondary"
+                        style={{ padding: '0.35rem 0.6rem' }}
+                        title="上移"
+                      >
+                        <ArrowUp size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMoveCategory(idx, 1)}
+                        disabled={idx === (settings.meetingCategories || []).length - 1}
+                        className="btn btn-secondary"
+                        style={{ padding: '0.35rem 0.6rem' }}
+                        title="下移"
+                      >
+                        <ArrowDown size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          saveUpdatedCategories(
+                            settings.meetingCategories,
+                            `✅ 已儲存「${cat.shortName || cat.name}」組織設定與參與人員名單（共 ${catMembers.length} 人）！`
+                          )
+                        }
+                        className="btn btn-success"
+                        style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem' }}
+                      >
+                        <Save size={14} /> 儲存修改
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCategory(cat)}
+                        className="btn btn-danger"
+                        style={{ padding: '0.35rem 0.65rem' }}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: '0.4rem' }}>
-                    <button
-                      type="button"
-                      onClick={() => handleMoveCategory(idx, -1)}
-                      disabled={idx === 0}
-                      className="btn btn-secondary"
-                      style={{ padding: '0.35rem 0.6rem' }}
-                      title="上移"
+                  {/* 展開之「參與人員名單維護區」 */}
+                  {isExpanded && (
+                    <div
+                      style={{
+                        marginTop: '0.9rem',
+                        paddingTop: '0.85rem',
+                        borderTop: '1px dashed #cbd5e1'
+                      }}
                     >
-                      <ArrowUp size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleMoveCategory(idx, 1)}
-                      disabled={idx === (settings.meetingCategories || []).length - 1}
-                      className="btn btn-secondary"
-                      style={{ padding: '0.35rem 0.6rem' }}
-                      title="下移"
-                    >
-                      <ArrowDown size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => saveUpdatedCategories(settings.meetingCategories)}
-                      className="btn btn-success"
-                      style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem' }}
-                    >
-                      <Save size={14} /> 儲存修改
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteCategory(cat)}
-                      className="btn btn-danger"
-                      style={{ padding: '0.35rem 0.65rem' }}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: '0.5rem',
+                          marginBottom: '0.65rem'
+                        }}
+                      >
+                        <div style={{ fontSize: '0.84rem', color: '#1e293b', fontWeight: 700 }}>
+                          點選人員即可加入或移出「<span style={{ color: cat.color }}>{cat.shortName || cat.name}</span>」（新加入成員會自動標註 🆕 免簽舊歷史紀錄、可檢閱舊紀錄）：
+                        </div>
+                        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleBatchSetCategoryMembers(
+                                idx,
+                                activeStaffMembers.map((s) => s.name),
+                                true
+                              )
+                            }
+                            className="btn btn-secondary"
+                            style={{ padding: '0.25rem 0.6rem', fontSize: '0.76rem' }}
+                          >
+                            全選在職 ({activeStaffMembers.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleBatchSetCategoryMembers(
+                                idx,
+                                activeStaffMembers
+                                  .filter(
+                                    (s) =>
+                                      (s.groups || []).includes('教學/臨床教師') ||
+                                      ['許志賢', '林宜蓁', '鄭義成', '潘俊儒'].includes(s.name)
+                                  )
+                                  .map((s) => s.name),
+                                true
+                              )
+                            }
+                            className="btn btn-secondary"
+                            style={{ padding: '0.25rem 0.6rem', fontSize: '0.76rem' }}
+                          >
+                            帶入教學/教師群
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleBatchSetCategoryMembers(
+                                idx,
+                                activeStaffMembers
+                                  .filter(
+                                    (s) =>
+                                      (s.groups || []).includes('品保會議') ||
+                                      ['許志賢', '林宜蓁', '鄭義成', '潘俊儒'].includes(s.name)
+                                  )
+                                  .map((s) => s.name),
+                                true
+                              )
+                            }
+                            className="btn btn-secondary"
+                            style={{ padding: '0.25rem 0.6rem', fontSize: '0.76rem' }}
+                          >
+                            帶入品保群
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleBatchSetCategoryMembers(idx, ['許志賢', '林宜蓁', '鄭義成', '潘俊儒'], false)
+                            }
+                            className="btn btn-secondary"
+                            style={{ padding: '0.25rem 0.6rem', fontSize: '0.76rem' }}
+                          >
+                            僅選主管
+                          </button>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                        {activeStaffMembers.map((s) => {
+                          const isMember = catMembers.includes(s.name);
+                          const joinedIso = joinedAtMap[s.name];
+                          return (
+                            <div
+                              key={s.id || s.name}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                borderRadius: '999px',
+                                border: isMember ? `1.5px solid ${cat.color || '#2563eb'}` : '1px solid #cbd5e1',
+                                background: isMember ? cat.badgeBg || '#dbeafe' : '#f8fafc',
+                                padding: '0.22rem 0.55rem',
+                                gap: '0.3rem'
+                              }}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleToggleCategoryMember(idx, s.name)}
+                                style={{
+                                  background: 'transparent',
+                                  border: 'none',
+                                  color: isMember ? '#0f172a' : '#64748b',
+                                  fontWeight: isMember ? 700 : 500,
+                                  fontSize: '0.8rem',
+                                  cursor: 'pointer',
+                                  padding: '0.05rem 0.15rem'
+                                }}
+                              >
+                                {isMember ? '✅' : '➕'} {s.name}
+                                <span style={{ fontSize: '0.72rem', color: '#64748b', marginLeft: '0.2rem' }}>
+                                  ({s.title})
+                                </span>
+                              </button>
+                              {isMember && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleMemberExemptionBadge(idx, s.name)}
+                                  title={
+                                    joinedIso
+                                      ? `新加入日期：${new Date(joinedIso).toLocaleDateString('zh-TW')}（免簽此日期前之舊歷史紀錄，點此可切換為初始成員）`
+                                      : '目前為初始成員（點此可標記為新加入・免簽舊歷史紀錄）'
+                                  }
+                                  style={{
+                                    background: joinedIso ? '#059669' : '#e2e8f0',
+                                    color: joinedIso ? '#ffffff' : '#475569',
+                                    border: 'none',
+                                    borderRadius: '999px',
+                                    fontSize: '0.68rem',
+                                    fontWeight: 700,
+                                    padding: '0.1rem 0.42rem',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  {joinedIso ? '🆕 新加入(免簽舊檔)' : '初始'}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div style={{ marginTop: '0.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                        <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                          💡 提示：新勾選加入的成員會自動標上「<strong>🆕 新加入(免簽舊檔)</strong>」，該成員可進入歷史專區檢閱「{cat.shortName || cat.name}」舊紀錄，但不會被要求補簽核舊紀錄。修改後請點右側「儲存此組織名單」！
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            saveUpdatedCategories(
+                              settings.meetingCategories,
+                              `✅ 已儲存「${cat.shortName || cat.name}」參與人員名單（共 ${catMembers.length} 人）！`
+                            )
+                          }
+                          className="btn btn-success"
+                          style={{ padding: '0.42rem 0.95rem', fontSize: '0.84rem' }}
+                        >
+                          <Save size={15} /> 💾 儲存此會議組織名單
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -4825,6 +5186,8 @@ export default function AdminDashboardPage() {
                   >
                     <option value="director">科主任 / 主管 (director)</option>
                     <option value="chair">會議主席 / 技術主任 (chair)</option>
+                    <option value="deputy">副組長 / 會議紀錄人 (deputy)</option>
+                    <option value="admin">系統管理者 (admin)</option>
                     <option value="recorder">會議紀錄人 / 臨床教師 (recorder)</option>
                     <option value="staff">一般醫事放射師 / 同仁 (staff)</option>
                     <option value="trainee">PGY / 實習學生 (trainee)</option>
