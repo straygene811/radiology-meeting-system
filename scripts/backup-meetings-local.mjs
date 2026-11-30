@@ -672,6 +672,7 @@ async function main() {
 
   let docxCount = 0;
   let attachmentCount = 0;
+  const usedBaseKeys = new Set();
 
   for (const m of meetings) {
     const rocYear = getRocYear(m);
@@ -679,13 +680,19 @@ async function main() {
     const catFullName = getCategoryFullName(m.category, settings);
     const datePart = sanitize(m.date || '未定日期');
     const titlePart = sanitize(m.title || m.id || '未命名會議');
-    const folderDir = path.join(BACKUP_ROOT, `${rocYear}年度`, catLabel, `${datePart}_${titlePart}`);
+    let uniqueBase = `${datePart}_${titlePart}`;
+    const dedupKey = `${rocYear}_${catLabel}_${uniqueBase}`;
+    if (usedBaseKeys.has(dedupKey)) {
+      uniqueBase = `${uniqueBase}_${sanitize(m.id || String(docxCount + 1))}`;
+    }
+    usedBaseKeys.add(`${rocYear}_${catLabel}_${uniqueBase}`);
+    const folderDir = path.join(BACKUP_ROOT, `${rocYear}年度`, catLabel, uniqueBase);
     fs.mkdirSync(folderDir, { recursive: true });
 
     // A. 正式公版 Word (.docx) 檔（同時存入分類資料夾與「Word正式檔總匯」方便快速瀏覽）
     try {
       const docxBuf = await generateMeetingDocxBuffer(m, settings, catFullName);
-      const docxFileName = `${datePart}_${titlePart}.docx`;
+      const docxFileName = `${uniqueBase}.docx`;
       fs.writeFileSync(path.join(folderDir, docxFileName), docxBuf);
       fs.writeFileSync(path.join(WORD_FLAT_DIR, `${rocYear}年度_${catLabel}_${docxFileName}`), docxBuf);
       docxCount++;
