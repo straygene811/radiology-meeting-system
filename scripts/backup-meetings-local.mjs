@@ -19,7 +19,6 @@ const CLOUD_API =
   process.env.CLOUD_MEETINGS_URL || 'https://radiology-meeting-system.vercel.app/api/meetings';
 const LOCAL_API = 'http://localhost:3000/api/meetings';
 const BACKUP_ROOT = path.join(process.cwd(), '歷史會議紀錄備份');
-const WORD_FLAT_DIR = path.join(BACKUP_ROOT, 'Word正式檔總匯');
 
 function sanitize(str, fallback = '未命名') {
   const cleaned = String(str || '')
@@ -445,7 +444,7 @@ async function generateMeetingDocxBuffer(meeting, settings = {}, categoryLabel =
     );
   }
 
-  // 柒、會議圖片附件（如手寫稿照片）同步嵌入 Word 附錄
+  // 柒、會議圖片附件（如手寫稿照片）直接嵌入 Word 附錄
   const imgAttachments = (Array.isArray(meeting.attachments) ? meeting.attachments : [])
     .map((att, idx) => ({
       title: att?.title || att?.fileName || `會議附件_${idx + 1}`,
@@ -527,80 +526,6 @@ async function generateMeetingDocxBuffer(meeting, settings = {}, categoryLabel =
   return await Packer.toBuffer(doc);
 }
 
-function formatMeetingTxt(m, catLabel) {
-  const lines = [];
-  lines.push('====================================================================');
-  lines.push(`會議標題：${m.title || '未命名會議'}`);
-  lines.push(`會議編號：${m.id || ''}`);
-  lines.push(`會議組織：${catLabel}`);
-  lines.push(`開會時間：${m.displayDate || `${m.date || ''} ${m.time || ''}`.trim()}`);
-  lines.push(`開會地點：${m.location || ''}`);
-  lines.push(`會議主席：${m.chair || ''}`);
-  lines.push(`會議紀錄：${m.recorder || ''}`);
-  lines.push(`會議狀態：${m.isArchived ? '已歸檔歷史紀錄' : m.status || 'published'}`);
-  lines.push('====================================================================');
-  lines.push('');
-
-  const present = Array.isArray(m.presentStaffNames) ? m.presentStaffNames : [];
-  const leave = Array.isArray(m.leaveStaffNames) ? m.leaveStaffNames : [];
-  lines.push(`【出席人員（${present.length} 人）】`);
-  lines.push(present.length ? present.join('、') : '（無）');
-  if (leave.length) {
-    lines.push(`【請假／值班人員（${leave.length} 人）】`);
-    lines.push(leave.join('、'));
-  }
-  lines.push('');
-
-  lines.push('【壹、會議議程】');
-  (m.agendaItems || []).forEach((item, idx) => {
-    lines.push(`  ${idx + 1}. ${item}`);
-  });
-  lines.push('');
-
-  lines.push('【貳、討論事項與內容】');
-  (m.discussionSections || []).forEach((sec) => {
-    lines.push(`  ■ ${sec.heading || ''}`);
-    (sec.bullets || []).forEach((b) => {
-      if (String(b || '').trim()) lines.push(`     • ${b}`);
-    });
-  });
-  lines.push('');
-
-  lines.push('【參、會議決議事項】');
-  (m.resolutions || []).forEach((r, idx) => {
-    lines.push(`  ${idx + 1}. ${r}`);
-  });
-  lines.push('');
-
-  if ((m.actionItems || []).length > 0) {
-    lines.push('【肆、待辦追蹤事項】');
-    m.actionItems.forEach((a, idx) => {
-      lines.push(
-        `  ${idx + 1}. ${a.task || ''}｜負責人：${a.assignee || '未定'}｜期限：${a.dueDate || '未定'}｜狀態：${a.status || '進行中'}`
-      );
-    });
-    lines.push('');
-  }
-
-  const sigList = Object.values(m.signatures || {});
-  const checkinList = Object.values(m.checkins || {});
-  lines.push(`【伍、簽到與簽閱紀錄】（現場簽到 ${checkinList.length} 人 ／ 會後簽閱 ${sigList.length} 人）`);
-  sigList.forEach((s) => {
-    lines.push(`  ✓ ${s.name}｜${s.method || '已簽閱'}｜${s.signedAt || ''}${s.comment ? `｜${s.comment}` : ''}`);
-  });
-  if (m.rawTranscript) {
-    lines.push('');
-    lines.push('【陸、原始語音／速記文字】');
-    lines.push(m.rawTranscript);
-  }
-  return lines.join('\n');
-}
-
-function csvEscape(val) {
-  const s = String(val ?? '').replace(/"/g, '""');
-  return `"${s}"`;
-}
-
 async function fetchData() {
   for (const [label, url] of [
     ['Vercel 雲端正式版', CLOUD_API],
@@ -619,14 +544,12 @@ async function fetchData() {
 
   const localMeetingsPath = path.join(process.cwd(), 'data', 'meetings.json');
   const localSettingsPath = path.join(process.cwd(), 'data', 'settings.json');
-  const localStaffPath = path.join(process.cwd(), 'data', 'staff.json');
   if (fs.existsSync(localMeetingsPath)) {
     return {
       source: '本機 data 資料夾（離線備援）',
       data: {
         meetings: JSON.parse(fs.readFileSync(localMeetingsPath, 'utf-8')),
-        settings: fs.existsSync(localSettingsPath) ? JSON.parse(fs.readFileSync(localSettingsPath, 'utf-8')) : {},
-        staff: fs.existsSync(localStaffPath) ? JSON.parse(fs.readFileSync(localStaffPath, 'utf-8')) : []
+        settings: fs.existsSync(localSettingsPath) ? JSON.parse(fs.readFileSync(localSettingsPath, 'utf-8')) : {}
       }
     };
   }
@@ -634,45 +557,19 @@ async function fetchData() {
 }
 
 async function main() {
-  console.log('⏳ 正在從雲端抓取最新歷史會議紀錄並產生正式公版 Word (.docx) 檔...');
+  console.log('⏳ 正在從雲端抓取最新歷史會議紀錄並產生 Word (.docx) 備份檔...');
   const { source, data } = await fetchData();
   const meetings = data.meetings || [];
   const settings = data.settings || {};
-  const staff = data.staff || [];
 
+  // 先清除舊的非 Word 雜檔並重建乾淨資料夾（僅保留 Word .docx 檔）
+  if (fs.existsSync(BACKUP_ROOT)) {
+    fs.rmSync(BACKUP_ROOT, { recursive: true, force: true });
+  }
   fs.mkdirSync(BACKUP_ROOT, { recursive: true });
-  fs.mkdirSync(WORD_FLAT_DIR, { recursive: true });
-
-  const now = new Date();
-  const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate()
-  ).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-
-  // 1. 儲存完整系統快照 JSON（可供日後整套還原）
-  const fullSnapshot = {
-    backedUpAt: now.toISOString(),
-    source,
-    totalMeetings: meetings.length,
-    meetings,
-    staff,
-    settings
-  };
-  fs.writeFileSync(
-    path.join(BACKUP_ROOT, '完整系統備份_最新.json'),
-    JSON.stringify(fullSnapshot, null, 2),
-    'utf-8'
-  );
-
-  // 2. 逐場建立中文資料夾、正式公版 Word (.docx)、純文字與原始 JSON
-  const csvRows = [
-    ['民國年度', '會議組織', '開會日期', '會議標題', '主席', '紀錄人', '出席人數', '已簽核人數', '狀態', '會議編號']
-      .map(csvEscape)
-      .join(',')
-  ];
 
   let docxCount = 0;
-  let attachmentCount = 0;
-  const usedBaseKeys = new Set();
+  const usedKeys = new Set();
 
   for (const m of meetings) {
     const rocYear = getRocYear(m);
@@ -680,85 +577,26 @@ async function main() {
     const catFullName = getCategoryFullName(m.category, settings);
     const datePart = sanitize(m.date || '未定日期');
     const titlePart = sanitize(m.title || m.id || '未命名會議');
+
     let uniqueBase = `${datePart}_${titlePart}`;
     const dedupKey = `${rocYear}_${catLabel}_${uniqueBase}`;
-    if (usedBaseKeys.has(dedupKey)) {
+    if (usedKeys.has(dedupKey)) {
       uniqueBase = `${uniqueBase}_${sanitize(m.id || String(docxCount + 1))}`;
     }
-    usedBaseKeys.add(`${rocYear}_${catLabel}_${uniqueBase}`);
-    const folderDir = path.join(BACKUP_ROOT, `${rocYear}年度`, catLabel, uniqueBase);
-    fs.mkdirSync(folderDir, { recursive: true });
+    usedKeys.add(`${rocYear}_${catLabel}_${uniqueBase}`);
 
-    // A. 正式公版 Word (.docx) 檔（同時存入分類資料夾與「Word正式檔總匯」方便快速瀏覽）
-    try {
-      const docxBuf = await generateMeetingDocxBuffer(m, settings, catFullName);
-      const docxFileName = `${uniqueBase}.docx`;
-      fs.writeFileSync(path.join(folderDir, docxFileName), docxBuf);
-      fs.writeFileSync(path.join(WORD_FLAT_DIR, `${rocYear}年度_${catLabel}_${docxFileName}`), docxBuf);
-      docxCount++;
-    } catch (err) {
-      console.error(`⚠️ 產生 Word 檔失敗 (${m.title}):`, err.message);
-    }
+    const targetDir = path.join(BACKUP_ROOT, `${rocYear}年度`, catLabel);
+    fs.mkdirSync(targetDir, { recursive: true });
 
-    // B. 中文 TXT 與原始 JSON
-    fs.writeFileSync(path.join(folderDir, '會議紀錄完整內容.txt'), formatMeetingTxt(m, catLabel), 'utf-8');
-    fs.writeFileSync(path.join(folderDir, '會議紀錄原始資料.json'), JSON.stringify(m, null, 2), 'utf-8');
-
-    // C. 內嵌附件原圖還原
-    const attachments = Array.isArray(m.attachments) ? m.attachments : [];
-    attachments.forEach((att, idx) => {
-      const urlStr = String(att?.url || '');
-      const match = urlStr.match(/^data:([^;]+);base64,(.+)$/);
-      if (match) {
-        const mime = match[1];
-        const b64 = match[2];
-        const ext = mime.includes('png')
-          ? 'png'
-          : mime.includes('pdf')
-          ? 'pdf'
-          : mime.includes('jpeg') || mime.includes('jpg')
-          ? 'jpg'
-          : 'bin';
-        const baseName = sanitize(att.title || att.fileName || `會議附件_${idx + 1}`).replace(/\.[^.]+$/, '');
-        const attPath = path.join(folderDir, `附件_${idx + 1}_${baseName}.${ext}`);
-        fs.writeFileSync(attPath, Buffer.from(b64, 'base64'));
-        attachmentCount++;
-      }
-    });
-
-    csvRows.push(
-      [
-        `${rocYear}年度`,
-        catLabel,
-        m.date || '',
-        m.title || '',
-        m.chair || '',
-        m.recorder || '',
-        (m.presentStaffNames || []).length,
-        Object.keys(m.signatures || {}).length,
-        m.isArchived ? '已歸檔' : m.status || 'published',
-        m.id || ''
-      ]
-        .map(csvEscape)
-        .join(',')
-    );
+    const docxBuf = await generateMeetingDocxBuffer(m, settings, catFullName);
+    const docxPath = path.join(targetDir, `${uniqueBase}.docx`);
+    fs.writeFileSync(docxPath, docxBuf);
+    docxCount++;
   }
 
-  // 3. 產出 Excel 可直接開啟不亂碼的 UTF-8 BOM 總覽 CSV
-  fs.writeFileSync(
-    path.join(BACKUP_ROOT, '全部會議總覽清單.csv'),
-    '\uFEFF' + csvRows.join('\r\n'),
-    'utf-8'
-  );
-
-  // 4. 寫入最後備份紀錄日誌
-  const logLine = `[${stamp}] 來源：${source}｜成功備份 ${meetings.length} 場會議紀錄（產出 ${docxCount} 份公版 Word .docx 檔、${attachmentCount} 份附件）\n`;
-  fs.appendFileSync(path.join(BACKUP_ROOT, '備份紀錄日誌.txt'), logLine, 'utf-8');
-
   console.log(`\n✅ 備份完成！（來源：${source}）`);
-  console.log(`📁 備份存放資料夾：${BACKUP_ROOT}`);
-  console.log(`📘 Word 正式檔總匯：${WORD_FLAT_DIR}（共 ${docxCount} 份 .docx 檔）`);
-  console.log(`📚 共備份 ${meetings.length} 場會議紀錄（每場皆含公版 Word .docx、TXT、JSON 與 ${attachmentCount} 份附件）`);
+  console.log(`📁 備份資料夾：${BACKUP_ROOT}`);
+  console.log(`📘 共產出 ${docxCount} 份正式公版 Word (.docx) 檔（純 Word 檔，無其餘雜檔）！`);
 }
 
 main().catch((err) => {
