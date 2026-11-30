@@ -158,6 +158,7 @@ export default function AdminDashboardPage() {
 
   // 【F】Power BI 連動狀態
   const [pushingPowerBi, setPushingPowerBi] = useState(false);
+  const [showPowerBiAdvanced, setShowPowerBiAdvanced] = useState(false);
 
   // Tab: Categories Manager State (增減會議組織與參與人員名單維護)
   const [newCatName, setNewCatName] = useState('');
@@ -5546,14 +5547,9 @@ export default function AdminDashboardPage() {
             return (
               <div className="glass-panel" style={{ border: '2px solid #f59e0b', background: '#fffbeb' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.85rem' }}>
-                  <div>
-                    <span className="badge" style={{ background: '#fef3c7', color: '#b45309', marginBottom: '0.25rem' }}>
-                      📊 Microsoft Power BI 即時資料連動模組（已內建繁體中文 Big5 / UTF-8 防亂碼雙引擎）
-                    </span>
-                    <h2 style={{ margin: 0, fontSize: '1.3rem', color: '#0f172a' }}>
-                      📊 Power BI 自動連動資料源中心 ＆ 視覺化報表內嵌
-                    </h2>
-                  </div>
+                  <h2 style={{ margin: 0, fontSize: '1.22rem', color: '#0f172a' }}>
+                    📊 Power BI 互動式視覺化看板
+                  </h2>
                   <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
                     <a
                       href="/powerbi"
@@ -5561,8 +5557,8 @@ export default function AdminDashboardPage() {
                       rel="noopener noreferrer"
                       className="btn"
                       style={{
-                        padding: '0.45rem 0.95rem',
-                        fontSize: '0.85rem',
+                        padding: '0.42rem 0.9rem',
+                        fontSize: '0.84rem',
                         fontWeight: 800,
                         textDecoration: 'none',
                         background: '#1e293b',
@@ -5570,263 +5566,272 @@ export default function AdminDashboardPage() {
                         border: '1px solid #f59e0b'
                       }}
                     >
-                      📊 全螢幕開啟 Power BI 互動式圖表看板 ↗
-                    </a>
-                    <a
-                      href="/api/powerbi?format=html"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-secondary"
-                      style={{ padding: '0.45rem 0.85rem', fontSize: '0.83rem', textDecoration: 'none', background: '#ffffff' }}
-                    >
-                      🌐 預覽 HTML 網頁表格資料源 ↗
-                    </a>
-                    <a
-                      href="/api/powerbi?table=all&format=json"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-secondary"
-                      style={{ padding: '0.45rem 0.85rem', fontSize: '0.83rem', textDecoration: 'none', background: '#ffffff' }}
-                    >
-                      🔍 檢視完整 JSON API 數據 ↗
+                      🖥️ 全螢幕開啟報表 ↗
                     </a>
                     <button
                       type="button"
-                      onClick={handlePushToPowerBi}
-                      disabled={pushingPowerBi}
-                      className="btn"
-                      style={{ padding: '0.45rem 0.95rem', fontSize: '0.84rem', background: '#d97706', color: '#ffffff' }}
+                      onClick={() => setShowPowerBiAdvanced((prev) => !prev)}
+                      className="btn btn-secondary"
+                      style={{
+                        padding: '0.42rem 0.85rem',
+                        fontSize: '0.83rem',
+                        background: showPowerBiAdvanced ? '#fef3c7' : '#ffffff',
+                        borderColor: '#f59e0b',
+                        color: '#92400e',
+                        fontWeight: 700
+                      }}
                     >
-                      <RefreshCw size={15} /> {pushingPowerBi ? '推送中...' : '⚡ 推送最新數據至 Power BI 雲端'}
+                      {showPowerBiAdvanced ? '▲ 收合連線網址與連動設定' : '⚙️ 展開連線網址與連動設定 ▾'}
                     </button>
                   </div>
                 </div>
 
-                {/* 🌟 最推薦：一鍵匯入全部 4 張表（HTML Web 表格模式，100% 零亂碼） */}
-                <div
-                  style={{
-                    background: '#ecfdf5',
-                    border: '2px solid #10b981',
-                    borderRadius: '12px',
-                    padding: '0.9rem 1.05rem',
-                    marginBottom: '0.95rem',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: '0.75rem'
-                  }}
-                >
-                  <div style={{ flex: 1, minWidth: '260px' }}>
-                    <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#065f46', marginBottom: '0.2rem' }}>
-                      🌟 最推薦連線方式：Power BI「Web 網頁表格總覽網址」（一次勾選全部 4 張表・100% 零亂碼）
+                {/* 預設隱藏之進階區塊：有需要連線 Power BI Desktop、下載 CSV 或設定內嵌網址時再點選展開 */}
+                {showPowerBiAdvanced && (
+                  <div style={{ marginBottom: '1rem' }}>
+                    <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+                      <a
+                        href="/api/powerbi?format=html"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-secondary"
+                        style={{ padding: '0.42rem 0.8rem', fontSize: '0.82rem', textDecoration: 'none', background: '#ffffff' }}
+                      >
+                        🌐 預覽 HTML 網頁表格資料源 ↗
+                      </a>
+                      <a
+                        href="/api/powerbi?table=all&format=json"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-secondary"
+                        style={{ padding: '0.42rem 0.8rem', fontSize: '0.82rem', textDecoration: 'none', background: '#ffffff' }}
+                      >
+                        🔍 檢視完整 JSON API 數據 ↗
+                      </a>
+                      <button
+                        type="button"
+                        onClick={handlePushToPowerBi}
+                        disabled={pushingPowerBi}
+                        className="btn"
+                        style={{ padding: '0.42rem 0.9rem', fontSize: '0.82rem', background: '#d97706', color: '#ffffff' }}
+                      >
+                        <RefreshCw size={14} /> {pushingPowerBi ? '推送中...' : '⚡ 推送最新數據至 Power BI 雲端'}
+                      </button>
                     </div>
-                    <div style={{ fontSize: '0.82rem', color: '#047857', lineHeight: 1.55 }}>
-                      在 Power BI Desktop 點選「<strong>取得資料 ➔ Web</strong>」貼上下方網址，導覽器會直接列出 4 張繁體中文資料表供您一次勾選載入，完全不會有編碼亂碼問題：
-                    </div>
+
+                    {/* 🌟 最推薦：一鍵匯入全部 4 張表（HTML Web 表格模式，100% 零亂碼） */}
                     <div
                       style={{
-                        marginTop: '0.4rem',
-                        padding: '0.35rem 0.65rem',
-                        background: '#ffffff',
-                        border: '1px solid #6ee7b7',
-                        borderRadius: '6px',
-                        fontFamily: 'monospace',
-                        fontSize: '0.82rem',
-                        color: '#065f46',
-                        fontWeight: 700,
-                        wordBreak: 'break-all'
+                        background: '#ecfdf5',
+                        border: '2px solid #10b981',
+                        borderRadius: '12px',
+                        padding: '0.9rem 1.05rem',
+                        marginBottom: '0.95rem',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '0.75rem'
                       }}
                     >
-                      {htmlAllTablesUrl}
+                      <div style={{ flex: 1, minWidth: '260px' }}>
+                        <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#065f46', marginBottom: '0.2rem' }}>
+                          🌟 最推薦連線方式：Power BI「Web 網頁表格總覽網址」（一次勾選全部 4 張表・100% 零亂碼）
+                        </div>
+                        <div style={{ fontSize: '0.82rem', color: '#047857', lineHeight: 1.55 }}>
+                          在 Power BI Desktop 點選「<strong>取得資料 ➔ Web</strong>」貼上下方網址，導覽器會直接列出 4 張繁體中文資料表供您一次勾選載入，完全不會有編碼亂碼問題：
+                        </div>
+                        <div
+                          style={{
+                            marginTop: '0.4rem',
+                            padding: '0.35rem 0.65rem',
+                            background: '#ffffff',
+                            border: '1px solid #6ee7b7',
+                            borderRadius: '6px',
+                            fontFamily: 'monospace',
+                            fontSize: '0.82rem',
+                            color: '#065f46',
+                            fontWeight: 700,
+                            wordBreak: 'break-all'
+                          }}
+                        >
+                          {htmlAllTablesUrl}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(htmlAllTablesUrl);
+                          showToast('📋 已複製「Power BI Web 4張表總覽網址」！貼入 Power BI [取得資料 -> Web] 即可一次勾選匯入！');
+                        }}
+                        className="btn"
+                        style={{
+                          padding: '0.6rem 1.1rem',
+                          fontSize: '0.86rem',
+                          fontWeight: 800,
+                          background: '#059669',
+                          color: '#ffffff',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        <Copy size={15} /> 📋 複製 4 張表總覽網址 (零亂碼推薦)
+                      </button>
                     </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(htmlAllTablesUrl);
-                      showToast('📋 已複製「Power BI Web 4張表總覽網址」！貼入 Power BI [取得資料 -> Web] 即可一次勾選匯入！');
-                    }}
-                    className="btn"
-                    style={{
-                      padding: '0.6rem 1.1rem',
-                      fontSize: '0.86rem',
-                      fontWeight: 800,
-                      background: '#059669',
-                      color: '#ffffff',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    <Copy size={15} /> 📋 複製 4 張表總覽網址 (零亂碼推薦)
-                  </button>
-                </div>
 
-                {/* Power BI Desktop 3 步驟連線教學 */}
-                <div
-                  style={{
-                    background: '#ffffff',
-                    border: '1px solid #fde68a',
-                    borderRadius: '12px',
-                    padding: '0.85rem 1rem',
-                    marginBottom: '1rem',
-                    fontSize: '0.85rem',
-                    color: '#334155',
-                    lineHeight: 1.65
-                  }}
-                >
-                  <strong style={{ color: '#92400e', fontSize: '0.92rem' }}>
-                    💡 如何在 Power BI Desktop 一鍵連動本系統（已解決台灣版 Power BI 預設 Big5 編碼問題）：
-                  </strong>
-                  <ol style={{ margin: '0.35rem 0 0 0', paddingLeft: '1.25rem' }}>
-                    <li>
-                      開啟 <strong>Power BI Desktop</strong> ➔ 點選上方工具列「<strong>取得資料 (Get Data)</strong>」➔ 選擇「<strong>Web</strong>」。
-                    </li>
-                    <li>
-                      貼上上方綠色區塊的「<strong>Web 4 張表總覽網址</strong>」或下方任一單表「<strong>CSV 連線網址（已預設轉換為繁體中文 Big5 / CP950 編碼）</strong>」並按確定。
-                    </li>
-                    <li>
-                      若您先前已匯入過 CSV，現在只要在 Power BI 直接點擊「<strong>重新整理 (Refresh)</strong>」，亂碼就會立即變成正常繁體中文！
-                    </li>
-                  </ol>
-                </div>
-
-                {/* 四大 Power BI 資料表 API 卡片 */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: '0.85rem', marginBottom: '1rem' }}>
-                  {pbiDatasets.map((ds) => (
+                    {/* Power BI Desktop 3 步驟連線教學 */}
                     <div
-                      key={ds.key}
+                      style={{
+                        background: '#ffffff',
+                        border: '1px solid #fde68a',
+                        borderRadius: '12px',
+                        padding: '0.85rem 1rem',
+                        marginBottom: '1rem',
+                        fontSize: '0.85rem',
+                        color: '#334155',
+                        lineHeight: 1.65
+                      }}
+                    >
+                      <strong style={{ color: '#92400e', fontSize: '0.92rem' }}>
+                        💡 如何在 Power BI Desktop 一鍵連動本系統（已解決台灣版 Power BI 預設 Big5 編碼問題）：
+                      </strong>
+                      <ol style={{ margin: '0.35rem 0 0 0', paddingLeft: '1.25rem' }}>
+                        <li>
+                          開啟 <strong>Power BI Desktop</strong> ➔ 點選上方工具列「<strong>取得資料 (Get Data)</strong>」➔ 選擇「<strong>Web</strong>」。
+                        </li>
+                        <li>
+                          貼上上方綠色區塊的「<strong>Web 4 張表總覽網址</strong>」或下方任一單表「<strong>CSV 連線網址（已預設轉換為繁體中文 Big5 / CP950 編碼）</strong>」並按確定。
+                        </li>
+                        <li>
+                          若您先前已匯入過 CSV，現在只要在 Power BI 直接點擊「<strong>重新整理 (Refresh)</strong>」，亂碼就會立即變成正常繁體中文！
+                        </li>
+                      </ol>
+                    </div>
+
+                    {/* 四大 Power BI 資料表 API 卡片 */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: '0.85rem', marginBottom: '1rem' }}>
+                      {pbiDatasets.map((ds) => (
+                        <div
+                          key={ds.key}
+                          style={{
+                            background: '#ffffff',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '12px',
+                            padding: '0.9rem 1rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'space-between',
+                            gap: '0.6rem'
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a', marginBottom: '0.25rem' }}>
+                              {ds.title}
+                            </div>
+                            <div style={{ fontSize: '0.79rem', color: '#64748b', lineHeight: 1.5 }}>{ds.desc}</div>
+                            <div
+                              style={{
+                                marginTop: '0.5rem',
+                                padding: '0.35rem 0.55rem',
+                                background: '#f8fafc',
+                                border: '1px solid #e2e8f0',
+                                borderRadius: '6px',
+                                fontSize: '0.74rem',
+                                color: '#1e40af',
+                                wordBreak: 'break-all',
+                                fontFamily: 'monospace'
+                              }}
+                            >
+                              {ds.csvUrl}
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(ds.csvUrl);
+                                showToast(`📋 已複製「${ds.title}」Power BI (Big5 零亂碼) CSV 連線網址！`);
+                              }}
+                              className="btn btn-primary"
+                              style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem', flex: 1 }}
+                            >
+                              <Copy size={13} /> 複製 CSV 網址 (Big5)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(ds.jsonUrl);
+                                showToast(`📋 已複製「${ds.title}」Power BI JSON API 網址！`);
+                              }}
+                              className="btn btn-secondary"
+                              style={{ padding: '0.35rem 0.65rem', fontSize: '0.78rem' }}
+                            >
+                              複製 JSON 網址
+                            </button>
+                            <a
+                              href={ds.csvUrl}
+                              download={`powerbi_${ds.key}.csv`}
+                              className="btn btn-secondary"
+                              style={{
+                                padding: '0.35rem 0.65rem',
+                                fontSize: '0.78rem',
+                                textDecoration: 'none',
+                                background: '#ecfdf5',
+                                color: '#047857',
+                                borderColor: '#6ee7b7'
+                              }}
+                            >
+                              ⬇️ 下載 CSV
+                            </a>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Power BI 報表內嵌網址 (Publish to Web) & 雲端串流推送網址設定 */}
+                    <form
+                      onSubmit={handleSaveSettings}
                       style={{
                         background: '#ffffff',
                         border: '1px solid #cbd5e1',
                         borderRadius: '12px',
-                        padding: '0.9rem 1rem',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                        gap: '0.6rem'
+                        padding: '0.95rem 1rem'
                       }}
                     >
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a', marginBottom: '0.25rem' }}>
-                          {ds.title}
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.85rem', alignItems: 'end' }}>
+                        <div>
+                          <label style={{ fontSize: '0.82rem' }}>
+                            🖥️ Power BI 報表內嵌網址 (Publish to Web Iframe URL，填寫後可直接於下方顯示互動式圖表)
+                          </label>
+                          <input
+                            type="url"
+                            value={settings.powerBiEmbedUrl || ''}
+                            onChange={(e) => setSettings({ ...settings, powerBiEmbedUrl: e.target.value })}
+                            placeholder="https://app.powerbi.com/view?r=eyJrIjoi..."
+                          />
                         </div>
-                        <div style={{ fontSize: '0.79rem', color: '#64748b', lineHeight: 1.5 }}>{ds.desc}</div>
-                        <div
-                          style={{
-                            marginTop: '0.5rem',
-                            padding: '0.35rem 0.55rem',
-                            background: '#f8fafc',
-                            border: '1px solid #e2e8f0',
-                            borderRadius: '6px',
-                            fontSize: '0.74rem',
-                            color: '#1e40af',
-                            wordBreak: 'break-all',
-                            fontFamily: 'monospace'
-                          }}
-                        >
-                          {ds.csvUrl}
+                        <div>
+                          <label style={{ fontSize: '0.82rem' }}>
+                            ⚡ Power BI 雲端串流資料集推送網址 (Streaming Dataset Push URL，選填)
+                          </label>
+                          <input
+                            type="url"
+                            value={settings.powerBiPushUrl || ''}
+                            onChange={(e) => setSettings({ ...settings, powerBiPushUrl: e.target.value })}
+                            placeholder="https://api.powerbi.com/beta/.../datasets/.../rows?key=..."
+                          />
+                        </div>
+                        <div>
+                          <button type="submit" className="btn btn-success" style={{ width: '100%', padding: '0.55rem 1rem' }}>
+                            <Save size={16} /> 儲存 Power BI 連動設定
+                          </button>
                         </div>
                       </div>
-
-                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(ds.csvUrl);
-                            showToast(`📋 已複製「${ds.title}」Power BI (Big5 零亂碼) CSV 連線網址！`);
-                          }}
-                          className="btn btn-primary"
-                          style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem', flex: 1 }}
-                        >
-                          <Copy size={13} /> 複製 CSV 網址 (Big5)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(ds.jsonUrl);
-                            showToast(`📋 已複製「${ds.title}」Power BI JSON API 網址！`);
-                          }}
-                          className="btn btn-secondary"
-                          style={{ padding: '0.35rem 0.65rem', fontSize: '0.78rem' }}
-                        >
-                          複製 JSON 網址
-                        </button>
-                        <a
-                          href={ds.csvUrl}
-                          download={`powerbi_${ds.key}.csv`}
-                          className="btn btn-secondary"
-                          style={{
-                            padding: '0.35rem 0.65rem',
-                            fontSize: '0.78rem',
-                            textDecoration: 'none',
-                            background: '#ecfdf5',
-                            color: '#047857',
-                            borderColor: '#6ee7b7'
-                          }}
-                        >
-                          ⬇️ 下載 CSV
-                        </a>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Power BI 報表內嵌網址 (Publish to Web) & 雲端串流推送網址設定 */}
-                <form
-                  onSubmit={handleSaveSettings}
-                  style={{
-                    background: '#ffffff',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '12px',
-                    padding: '0.95rem 1rem'
-                  }}
-                >
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.85rem', alignItems: 'end' }}>
-                    <div>
-                      <label style={{ fontSize: '0.82rem' }}>
-                        🖥️ Power BI 報表內嵌網址 (Publish to Web Iframe URL，填寫後可直接於下方顯示互動式圖表)
-                      </label>
-                      <input
-                        type="url"
-                        value={settings.powerBiEmbedUrl || ''}
-                        onChange={(e) => setSettings({ ...settings, powerBiEmbedUrl: e.target.value })}
-                        placeholder="https://app.powerbi.com/view?r=eyJrIjoi..."
-                      />
-                    </div>
-                    <div>
-                      <label style={{ fontSize: '0.82rem' }}>
-                        ⚡ Power BI 雲端串流資料集推送網址 (Streaming Dataset Push URL，選填)
-                      </label>
-                      <input
-                        type="url"
-                        value={settings.powerBiPushUrl || ''}
-                        onChange={(e) => setSettings({ ...settings, powerBiPushUrl: e.target.value })}
-                        placeholder="https://api.powerbi.com/beta/.../datasets/.../rows?key=..."
-                      />
-                    </div>
-                    <div>
-                      <button type="submit" className="btn btn-success" style={{ width: '100%', padding: '0.55rem 1rem' }}>
-                        <Save size={16} /> 儲存 Power BI 連動設定
-                      </button>
-                    </div>
+                    </form>
                   </div>
-                </form>
+                )}
 
-                <div style={{ marginTop: '1rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                    <div style={{ fontWeight: 800, fontSize: '1.02rem', color: '#0f172a' }}>
-                      📈 Power BI 互動式視覺化圖表即時看板（支援點擊扇形、長條、人員進行跨圖表交叉篩選）：
-                    </div>
-                    <a
-                      href="/powerbi"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-primary"
-                      style={{ padding: '0.35rem 0.8rem', fontSize: '0.8rem', textDecoration: 'none' }}
-                    >
-                      🖥️ 在新分頁全螢幕開啟互動式報表 ↗
-                    </a>
-                  </div>
+                <div>
                   <div style={{ border: '2px solid #f59e0b', borderRadius: '12px', overflow: 'hidden', height: '780px', background: '#ffffff', boxShadow: '0 4px 16px rgba(15,23,42,0.08)' }}>
                     <iframe
                       src={settings.powerBiEmbedUrl || '/powerbi'}
