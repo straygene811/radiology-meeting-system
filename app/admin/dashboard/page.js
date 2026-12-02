@@ -1786,22 +1786,40 @@ export default function AdminDashboardPage() {
     <div style={{ maxWidth: '1260px', margin: '0 auto', padding: '1rem' }}>
       {toastMsg && (
         <div
-          className="no-print animate-fade-in"
+          className="no-print"
           style={{
             position: 'fixed',
-            bottom: '1.25rem',
-            right: '1.25rem',
-            zIndex: 9999,
-            background: '#0f172a',
-            color: '#ffffff',
-            padding: '0.85rem 1.3rem',
-            borderRadius: '12px',
-            boxShadow: '0 10px 25px rgba(0,0,0,0.25)',
-            fontWeight: 600,
-            fontSize: '0.92rem'
+            inset: 0,
+            zIndex: 10050,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+            pointerEvents: 'none'
           }}
         >
-          {toastMsg}
+          <div
+            className="animate-fade-in"
+            onClick={() => setToastMsg('')}
+            title="點一下可立即關閉"
+            style={{
+              pointerEvents: 'auto',
+              background: 'rgba(15, 23, 42, 0.94)',
+              color: '#ffffff',
+              padding: '1rem 1.55rem',
+              borderRadius: '14px',
+              boxShadow: '0 20px 45px rgba(15, 23, 42, 0.42)',
+              border: '1px solid rgba(255, 255, 255, 0.16)',
+              fontWeight: 700,
+              fontSize: '0.96rem',
+              lineHeight: 1.5,
+              maxWidth: 'min(90vw, 520px)',
+              textAlign: 'center',
+              cursor: 'pointer'
+            }}
+          >
+            {toastMsg}
+          </div>
         </div>
       )}
 
