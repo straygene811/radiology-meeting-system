@@ -268,7 +268,7 @@ export default function AdminDashboardPage() {
       }
 
       if (setData.role === 'manager') {
-        setApprovalApproverName('許志賢 科主任');
+        setApprovalApproverName('林宜蓁 技術主任');
         setTargetRoleCred('manager');
         setCredUsername(setData.accounts?.manager?.username || 'x7260');
       } else if (setData.role === 'deputy') {
@@ -276,7 +276,7 @@ export default function AdminDashboardPage() {
         setTargetRoleCred('deputy');
         setCredUsername(setData.accounts?.deputy?.username || 'x3137a');
       } else {
-        setApprovalApproverName('潘俊儒');
+        setApprovalApproverName('林宜蓁 技術主任');
         setTargetRoleCred('manager');
         setCredUsername(setData.accounts?.manager?.username || 'x7260');
       }
@@ -2080,9 +2080,9 @@ export default function AdminDashboardPage() {
                   >
                     <option value="published">✅ 開放簽閱中（未簽同仁顯示於首頁，已簽自動入歷史專區）</option>
                     <option value="ARCHIVED_HISTORY">📦 結案歸檔至「歷史紀錄專區」（所有人首頁皆不顯示）</option>
-                    <option value="pending_director">⏳ 待科主任最終核准 (Pending Director)</option>
-                    <option value="pending_chair">⏳ 待會議主席覆核 (Pending Chair)</option>
-                    <option value="draft">📝 草稿整理中 (Draft)</option>
+                    <option value="pending_review">⏳ 待技術主任確認公布 (Pending Review)</option>
+                    <option value="in_progress">🟢 會議進行中 (In Progress)</option>
+                    <option value="returned">🟠 技術主任退回修改中 (Returned)</option>
                   </select>
                 </div>
 
@@ -4834,7 +4834,7 @@ export default function AdminDashboardPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.25rem' }}>
             <div>
               <h2 style={{ margin: '0 0 0.3rem 0', fontSize: '1.35rem' }}>
-                ✍️ 主管三級審核、重啟簽核 ＆ 未簽閱名單催簽中心
+                ✍️ 主管二級審核、重啟簽核 ＆ 未簽閱名單催簽中心
               </h2>
               <p className="subtitle" style={{ margin: 0 }}>
                 可執行「重新開放未簽者補簽」、「針對個別同仁退回重簽（讓會議重新出現在他的首頁）」以及「一鍵複製 LINE 催簽提醒」
@@ -4924,11 +4924,11 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
 
-                {/* 三級簽核進度條 */}
+                {/* 二級簽核進度條（紀錄人完稿呈報 ➔ 技術主任確認核准公布） */}
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
                     gap: '0.85rem',
                     marginBottom: '1rem'
                   }}
@@ -4941,45 +4941,38 @@ export default function AdminDashboardPage() {
                     <div style={{ fontSize: '0.78rem', color: '#059669', marginTop: '0.2rem' }}>
                       {selectedApprovalMtg.approvalChain?.recorderSubmittedAt
                         ? `✅ 已呈報 (${new Date(selectedApprovalMtg.approvalChain.recorderSubmittedAt).toLocaleString('zh-TW')})`
-                        : '📝 草稿編輯中'}
+                        : '📝 紀錄整理中'}
                     </div>
                   </div>
 
-                  <div style={{ background: '#ffffff', padding: '0.9rem', borderRadius: '10px', border: '1px solid #cbd5e1' }}>
-                    <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700 }}>STEP 2・會議主席覆核</div>
-                    <div style={{ fontWeight: 700, fontSize: '1rem', marginTop: '0.25rem' }}>
-                      {selectedApprovalMtg.approvalChain?.chairApprovedBy || selectedApprovalMtg.chair}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: '0.78rem',
-                        color: selectedApprovalMtg.approvalChain?.chairApprovedAt ? '#059669' : '#d97706',
-                        marginTop: '0.2rem'
-                      }}
-                    >
-                      {selectedApprovalMtg.approvalChain?.chairApprovedAt
-                        ? `✅ 已覆核 (${new Date(selectedApprovalMtg.approvalChain.chairApprovedAt).toLocaleString('zh-TW')})`
-                        : '⏳ 待主席覆核'}
-                    </div>
-                  </div>
-
-                  <div style={{ background: '#ffffff', padding: '0.9rem', borderRadius: '10px', border: '1px solid #cbd5e1' }}>
-                    <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700 }}>STEP 3・科主任最終核准發布</div>
-                    <div style={{ fontWeight: 700, fontSize: '1rem', marginTop: '0.25rem' }}>
-                      {selectedApprovalMtg.approvalChain?.directorApprovedBy || '許志賢 科主任'}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: '0.78rem',
-                        color: selectedApprovalMtg.approvalChain?.directorApprovedAt ? '#059669' : '#d97706',
-                        marginTop: '0.2rem'
-                      }}
-                    >
-                      {selectedApprovalMtg.approvalChain?.directorApprovedAt
-                        ? `✅ 已核准發布 (${new Date(selectedApprovalMtg.approvalChain.directorApprovedAt).toLocaleString('zh-TW')})`
-                        : '⏳ 待科主任核准'}
-                    </div>
-                  </div>
+                  {(() => {
+                    const techApprovedAt =
+                      selectedApprovalMtg.approvalChain?.directorApprovedAt ||
+                      selectedApprovalMtg.approvalChain?.chairApprovedAt;
+                    const techApprover =
+                      selectedApprovalMtg.approvalChain?.directorApprovedBy ||
+                      selectedApprovalMtg.approvalChain?.chairApprovedBy ||
+                      '林宜蓁 技術主任';
+                    return (
+                      <div style={{ background: '#ffffff', padding: '0.9rem', borderRadius: '10px', border: '1px solid #cbd5e1' }}>
+                        <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700 }}>STEP 2・技術主任確認核准公布</div>
+                        <div style={{ fontWeight: 700, fontSize: '1rem', marginTop: '0.25rem' }}>
+                          {techApprover}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: '0.78rem',
+                            color: techApprovedAt ? '#059669' : '#d97706',
+                            marginTop: '0.2rem'
+                          }}
+                        >
+                          {techApprovedAt
+                            ? `✅ 已核准公布 (${new Date(techApprovedAt).toLocaleString('zh-TW')})`
+                            : '⏳ 待技術主任確認公布'}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* 簽核操作列 */}

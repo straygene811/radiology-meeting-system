@@ -3589,7 +3589,7 @@ export default function HomePage() {
                 >
                   <div style={{ marginBottom: '0.85rem' }}>
                     <span className="badge" style={{ background: '#7c3aed', color: '#ffffff', marginBottom: '0.35rem' }}>
-                      🛡️ STEP 3・技術主任審核確認專區（目前審核主管：{currentUser.name} {currentUser.title}）
+                      🛡️ STEP 2・技術主任審核確認專區（目前審核主管：{currentUser.name} {currentUser.title}）
                     </span>
                     <h3 style={{ margin: 0, fontSize: '1.15rem', color: '#3b0764' }}>
                       記錄人（{activeMeeting.recorder}）已完成會議並結束資料登錄，請確認下方會議紀錄內容是否無誤：

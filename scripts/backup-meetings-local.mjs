@@ -307,14 +307,16 @@ async function generateMeetingDocxBuffer(meeting, settings = {}, categoryLabel =
     );
   }
 
-  // 伍、三級主管審核簽章
+  // 伍、二級審核簽章（紀錄人呈報 ➔ 技術主任確認核准）
   const approval = meeting.approvalChain || {};
+  const techApproverName = approval.directorApprovedBy || approval.chairApprovedBy || '';
+  const techApprovedTime = approval.directorApprovedAt || approval.chairApprovedAt || null;
   contentChildren.push(
     new Paragraph({
       spacing: { before: 320, after: 120 },
       children: [
         new TextRun({
-          text: '伍、會議紀錄三級審核簽章',
+          text: '伍、會議紀錄二級審核簽章',
           bold: true,
           size: 26,
           color: '1E3A8A',
@@ -328,9 +330,8 @@ async function generateMeetingDocxBuffer(meeting, settings = {}, categoryLabel =
       rows: [
         new TableRow({
           children: [
-            makeLabelCell('紀錄人呈報', 33),
-            makeLabelCell('會議主席覆核', 33),
-            makeLabelCell('科主任最終核准', 34)
+            makeLabelCell('紀錄人呈報', 50),
+            makeLabelCell('技術主任確認核准', 50)
           ]
         }),
         new TableRow({
@@ -339,19 +340,13 @@ async function generateMeetingDocxBuffer(meeting, settings = {}, categoryLabel =
               approval.recorderSubmittedBy
                 ? `${approval.recorderSubmittedBy} (${approval.recorderSubmittedAt ? new Date(approval.recorderSubmittedAt).toLocaleString('zh-TW') : ''})`
                 : meeting.recorder || '待呈報',
-              33
+              50
             ),
             makeValueCell(
-              approval.chairApprovedBy
-                ? `${approval.chairApprovedBy} (${approval.chairApprovedAt ? new Date(approval.chairApprovedAt).toLocaleString('zh-TW') : ''})`
-                : '待主席覆核',
-              33
-            ),
-            makeValueCell(
-              approval.directorApprovedBy
-                ? `${approval.directorApprovedBy} (${approval.directorApprovedAt ? new Date(approval.directorApprovedAt).toLocaleString('zh-TW') : ''})`
-                : '待科主任簽核',
-              34
+              techApproverName && techApprovedTime
+                ? `${techApproverName} (${new Date(techApprovedTime).toLocaleString('zh-TW')})`
+                : techApproverName || '待技術主任確認核准',
+              50
             )
           ]
         })

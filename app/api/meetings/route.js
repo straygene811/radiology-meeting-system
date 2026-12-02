@@ -440,19 +440,20 @@ export async function POST(request) {
           signatureDataUrl: signatureDataUrl || sigs[cleanChair]?.signatureDataUrl || null
         };
       } else if (nextStatus === 'published') {
+        const finalApprover = approverName || '林宜蓁 技術主任';
         if (!chain.chairApprovedAt) {
-          chain.chairApprovedBy = m.chair || '會議主席';
+          chain.chairApprovedBy = finalApprover;
           chain.chairApprovedAt = nowIso;
         }
-        chain.directorApprovedBy = approverName || '許志賢 科主任';
+        chain.directorApprovedBy = finalApprover;
         chain.directorApprovedAt = nowIso;
-        const cleanDirector = (approverName || '許志賢').split(' ')[0];
+        const cleanDirector = finalApprover.split(' ')[0];
         sigs[cleanDirector] = {
-          staffId: 'DIRECTOR',
+          staffId: 'TECH_DIRECTOR',
           name: cleanDirector,
-          method: '科主任核准發布',
+          method: '技術主任核准公布',
           signedAt: nowIso,
-          comment: comment || '准予核備並發布全科簽閱',
+          comment: comment || '確認無誤並正式公布全科簽閱',
           signatureDataUrl: signatureDataUrl || sigs[cleanDirector]?.signatureDataUrl || null
         };
       }

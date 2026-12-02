@@ -74,7 +74,7 @@ export default function AdminLoginPage() {
           </div>
           <h1 style={{ fontSize: '1.55rem', marginBottom: '0.35rem' }}>主管審核與系統管理登入</h1>
           <p className="subtitle" style={{ margin: 0 }}>
-            支援語音轉會議紀錄、紀錄維護、三級簽核、人員維護與報表匯出
+            支援語音轉會議紀錄、紀錄維護、二級審核、人員維護與報表匯出
           </p>
         </div>
 
