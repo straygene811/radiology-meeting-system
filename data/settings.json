@@ -1,70 +1,185 @@
 {
-  "hospitalName": "新樓基督教醫院",
-  "departmentName": "影像醫學科",
   "systemTitle": "新樓醫院 影像醫學科會議整合系統",
   "geminiApiKey": "",
-  "googleSheetWebhookUrl": "",
-  "autoSyncGoogleSheet": false,
+  "hospitalName": "新樓基督教醫院",
   "lastSyncedAt": null,
-  "surveySystemUrl": "https://survey-app-six-lyart.vercel.app/",
-  "surveySystemTitle": "影像醫學科問卷調查系統",
-  "powerBiEmbedUrl": "",
+  "departmentName": "影像醫學科",
   "powerBiPushUrl": "",
-  "meetingCategories": [
-    {
-      "id": "dept",
-      "name": "科務會議 / 行政會議",
-      "shortName": "科務會議",
-      "color": "#2563eb",
-      "badgeBg": "#dbeafe",
-      "templateType": "dept"
-    },
-    {
-      "id": "ccc",
-      "name": "教學會議 / CCC（臨床能力委員會）會議",
-      "shortName": "教學暨CCC會議",
-      "color": "#7c3aed",
-      "badgeBg": "#ede9fe",
-      "templateType": "ccc"
-    },
-    {
-      "id": "qa",
-      "name": "品保會議（CT 暨乳房品保、MRI 品保等）",
-      "shortName": "品保會議",
-      "color": "#059669",
-      "badgeBg": "#d1fae5",
-      "templateType": "qa"
-    },
-    {
-      "id": "rad",
-      "name": "輻射防護（輻防）會議",
-      "shortName": "輻防會議",
-      "color": "#d97706",
-      "badgeBg": "#fef3c7",
-      "templateType": "rad"
-    },
-    {
-      "id": "safety",
-      "name": "病安案例討論 / 跨領域會議 / 學術晨會",
-      "shortName": "病安與跨領域會議",
-      "color": "#dc2626",
-      "badgeBg": "#fee2e2",
-      "templateType": "safety"
-    },
-    {
-      "id": "other",
-      "name": "其它會議（自訂專題／臨時／跨科會議）",
-      "shortName": "其它會議",
-      "color": "#0891b2",
-      "badgeBg": "#cffafe",
-      "templateType": "other"
-    }
-  ],
   "availableGroups": [
     "主管/行政",
     "一般科會",
     "教學/臨床教師",
     "品保會議",
     "跨領域會議"
-  ]
+  ],
+  "powerBiEmbedUrl": "",
+  "surveySystemUrl": "https://survey-app-six-lyart.vercel.app/",
+  "meetingCategories": [
+    {
+      "id": "dept",
+      "name": "科務會議 / 行政會議",
+      "color": "#2563eb",
+      "badgeBg": "#dbeafe",
+      "members": [
+        "許志賢",
+        "林宜蓁",
+        "鄭義成",
+        "蘇雅敏",
+        "楊蕙芳",
+        "黃玉青",
+        "洪浩泰",
+        "高瑞隆",
+        "張俐華",
+        "潘俊儒",
+        "林彥呈",
+        "余姿樺",
+        "陳憶頡",
+        "吳俊霖",
+        "伍容君",
+        "胡政安",
+        "陳怡伸",
+        "林宜萱",
+        "呂宗潤",
+        "王采屏",
+        "洪字淳",
+        "張惠鳳"
+      ],
+      "shortName": "科務會議",
+      "templateType": "dept",
+      "memberJoinedAt": {}
+    },
+    {
+      "id": "ccc",
+      "name": "教學會議 / CCC（臨床能力委員會）會議",
+      "color": "#7c3aed",
+      "badgeBg": "#ede9fe",
+      "members": [
+        "許志賢",
+        "林宜蓁",
+        "鄭義成",
+        "楊蕙芳",
+        "高瑞隆",
+        "潘俊儒",
+        "余姿樺",
+        "陳憶頡",
+        "黃玉青",
+        "洪浩泰"
+      ],
+      "shortName": "教學暨CCC會議",
+      "templateType": "ccc",
+      "memberJoinedAt": {
+        "洪浩泰": "2026-12-02T00:42:23.780Z",
+        "黃玉青": "2026-12-02T00:42:20.987Z"
+      }
+    },
+    {
+      "id": "qa",
+      "name": "品保會議（CT 暨乳房品保、MRI 品保等）",
+      "color": "#059669",
+      "badgeBg": "#d1fae5",
+      "members": [
+        "許志賢",
+        "林宜蓁",
+        "鄭義成",
+        "楊蕙芳",
+        "黃玉青",
+        "洪浩泰",
+        "高瑞隆",
+        "潘俊儒",
+        "林彥呈",
+        "余姿樺",
+        "陳憶頡",
+        "吳俊霖",
+        "胡政安",
+        "陳怡伸",
+        "林宜萱"
+      ],
+      "shortName": "品保會議",
+      "templateType": "qa",
+      "memberJoinedAt": {
+        "林宜萱": "2026-12-02T00:42:40.020Z"
+      }
+    },
+    {
+      "id": "rad",
+      "name": "輻射防護（輻防）會議",
+      "color": "#d97706",
+      "badgeBg": "#fef3c7",
+      "members": [
+        "許志賢",
+        "林宜蓁",
+        "鄭義成",
+        "楊蕙芳",
+        "黃玉青",
+        "洪浩泰",
+        "高瑞隆",
+        "潘俊儒",
+        "林彥呈",
+        "余姿樺",
+        "陳憶頡",
+        "吳俊霖",
+        "胡政安",
+        "陳怡伸",
+        "林宜萱",
+        "呂宗潤"
+      ],
+      "shortName": "輻防會議",
+      "templateType": "rad",
+      "memberJoinedAt": {
+        "呂宗潤": "2026-12-02T00:42:50.460Z",
+        "林宜萱": "2026-12-02T00:42:48.643Z"
+      }
+    },
+    {
+      "id": "safety",
+      "name": "病安案例討論 / 跨領域會議 / 學術晨會",
+      "color": "#dc2626",
+      "badgeBg": "#fee2e2",
+      "members": [
+        "許志賢",
+        "林宜蓁",
+        "鄭義成",
+        "潘俊儒"
+      ],
+      "shortName": "病安與跨領域會議",
+      "templateType": "safety",
+      "memberJoinedAt": {}
+    },
+    {
+      "id": "other",
+      "name": "其它會議（自訂專題／臨時／跨科會議）",
+      "color": "#0891b2",
+      "badgeBg": "#cffafe",
+      "members": [
+        "許志賢",
+        "林宜蓁",
+        "鄭義成",
+        "蘇雅敏",
+        "楊蕙芳",
+        "黃玉青",
+        "洪浩泰",
+        "高瑞隆",
+        "張俐華",
+        "潘俊儒",
+        "林彥呈",
+        "余姿樺",
+        "陳憶頡",
+        "吳俊霖",
+        "伍容君",
+        "胡政安",
+        "陳怡伸",
+        "林宜萱",
+        "呂宗潤",
+        "王采屏",
+        "洪字淳",
+        "張惠鳳"
+      ],
+      "shortName": "其它會議",
+      "templateType": "other",
+      "memberJoinedAt": {}
+    }
+  ],
+  "surveySystemTitle": "影像醫學科問卷調查系統",
+  "autoSyncGoogleSheet": true,
+  "googleSheetWebhookUrl": ""
 }
