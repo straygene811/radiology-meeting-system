@@ -6012,14 +6012,16 @@ export default function HomePage() {
                     🚀 於新分頁開啟問卷系統 ↗
                   </a>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setShowSurveyUrlEditor(!showSurveyUrlEditor)}
-                  className="btn btn-secondary"
-                  style={{ padding: '0.45rem 0.85rem', fontSize: '0.84rem' }}
-                >
-                  ⚙️ {showSurveyUrlEditor ? '收起網址設定' : '設定 / 修改問卷系統網址'}
-                </button>
+                {isSupervisorOrAdminUser(currentUser) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSurveyUrlEditor(!showSurveyUrlEditor)}
+                    className="btn btn-secondary"
+                    style={{ padding: '0.45rem 0.85rem', fontSize: '0.84rem' }}
+                  >
+                    ⚙️ {showSurveyUrlEditor ? '收起網址設定' : '設定問卷網址'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowSurveyModal(false)}
@@ -6076,28 +6078,20 @@ export default function HomePage() {
             )}
 
             {activeSurveyTarget.url ? (
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.5rem', fontSize: '0.8rem', color: '#475569' }}>
-                  <span>
-                    📍 目前連線問卷網址：<code>{activeSurveyTarget.url}</code>
-                  </span>
-                  <span>（若外部網站限制內嵌框架，請點選右上角「🚀 於新分頁開啟問卷系統 ↗」）</span>
-                </div>
-                <div
-                  style={{
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '12px',
-                    overflow: 'hidden',
-                    height: '62vh',
-                    background: '#f8fafc'
-                  }}
-                >
-                  <iframe
-                    src={activeSurveyTarget.url}
-                    title="問卷系統內嵌視窗"
-                    style={{ width: '100%', height: '100%', border: 'none' }}
-                  />
-                </div>
+              <div
+                style={{
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '12px',
+                  overflow: 'hidden',
+                  height: '72vh',
+                  background: '#f8fafc'
+                }}
+              >
+                <iframe
+                  src={activeSurveyTarget.url}
+                  title="問卷系統內嵌視窗"
+                  style={{ width: '100%', height: '100%', border: 'none' }}
+                />
               </div>
             ) : (
               <div style={{ textAlign: 'center', padding: '2.2rem 1rem', color: '#64748b' }}>
