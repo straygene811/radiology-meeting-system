@@ -29,8 +29,18 @@ function sortAnnouncements(list) {
 
 export async function GET() {
   try {
-    const raw = await db.read('announcements.json');
-    const announcements = sortAnnouncements(raw || []);
+    const [raw, meetingsRaw] = await Promise.all([
+      db.read('announcements.json'),
+      db.read('meetings.json').catch(() => [])
+    ]);
+    const mtgCatMap = new Map(
+      (Array.isArray(meetingsRaw) ? meetingsRaw : []).map((m) => [m.id, m.category])
+    );
+    const normalized = (Array.isArray(raw) ? raw : []).map((a) => ({
+      ...a,
+      category: a.category || (a.sourceMeetingId && mtgCatMap.get(a.sourceMeetingId)) || 'dept'
+    }));
+    const announcements = sortAnnouncements(normalized);
     return NextResponse.json({
       success: true,
       count: announcements.length,
@@ -85,6 +95,7 @@ export async function POST(request) {
 
       const newItem = {
         id: `ANN-${todayStr.replace(/-/g, '')}-${String(now.getTime()).slice(-5)}`,
+        category: String(body.category || 'dept').trim() || 'dept',
         title: String(body.title || '').trim(),
         content,
         announceDate,
@@ -128,6 +139,7 @@ export async function POST(request) {
       const announceDate = String(body.announceDate || list[idx].announceDate || new Date().toISOString().slice(0, 10)).trim();
       list[idx] = {
         ...list[idx],
+        category: body.category !== undefined ? (String(body.category || 'dept').trim() || 'dept') : (list[idx].category || 'dept'),
         title: body.title !== undefined ? String(body.title || '').trim() : list[idx].title,
         content,
         announceDate,
