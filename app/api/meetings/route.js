@@ -75,8 +75,8 @@ export async function POST(request) {
       const targetCat = catList.find((c) => c.id === (meeting.category || 'dept'));
       const creatorName = String(initiatedBy || meeting.recorder || '潘俊儒').trim();
 
-      // 若為一般前台成員發起會議，驗證該成員是否屬於該會議組織名單
-      if (!role && action === 'staff_create_meeting' && targetCat && Array.isArray(targetCat.members)) {
+      // 若為一般前台成員發起會議，嚴格依該成員身分驗證是否屬於該會議組織名單（不受瀏覽器殘留後台 Cookie 影響）
+      if (action === 'staff_create_meeting' && targetCat && Array.isArray(targetCat.members)) {
         const staffObj = (staffList || []).find((s) => s.name === creatorName);
         const titleNote = `${staffObj?.title || ''} ${staffObj?.note || ''}`;
         const isSupervisor =

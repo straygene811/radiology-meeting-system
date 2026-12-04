@@ -229,9 +229,8 @@ export default function HomePage() {
     return false;
   };
 
-  // 判斷登入者是否為「技術主任、副組長、系統管理者或科主任」（可檢視與發起所有會議組織，並可維護各會議參與人員名單）
+  // 判斷登入者是否為「技術主任、副組長、系統管理者或科主任」（嚴格依目前前台登入人員身分判斷，避免瀏覽器殘留後台 Cookie 誤給一般人員權限）
   const isSupervisorOrAdminUser = (user) => {
-    if (adminRole) return true;
     if (!user) return false;
     if (['director', 'chair', 'deputy', 'admin'].includes(user.role)) return true;
     const titleAndNote = `${user.title || ''} ${user.note || ''}`;
@@ -240,9 +239,8 @@ export default function HomePage() {
     return false;
   };
 
-  // 判斷登入者是否為「副組長 / 系統管理者」（可使用手機 Gemini 專用轉譯指令複製功能）
+  // 判斷登入者是否為「副組長 / 系統管理者」（嚴格依目前前台登入人員身分判斷）
   const isDeputyOrAdminUser = (user) => {
-    if (adminRole === 'deputy' || adminRole === 'maintainer') return true;
     if (!user) return false;
     if (['deputy', 'admin'].includes(user.role)) return true;
     const titleAndNote = `${user.title || ''} ${user.note || ''}`;

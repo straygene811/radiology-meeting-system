@@ -51,7 +51,9 @@ export async function POST(request) {
     const staffList = (await db.read('staff.json')) || [];
     const cleanOperator = String(operatorName || '').trim();
     const staffObj = cleanOperator ? staffList.find((s) => s.name === cleanOperator) : null;
-    const isManager = Boolean(adminRole) || isSupervisorOrAdminStaff(staffObj);
+    // 若由前台送出（有帶入 operatorName），嚴格依該前台人員身分判定主管權限，避免瀏覽器殘留後台 Cookie 誤放行一般人員；
+    // 若由管理後台送出（未帶入 operatorName），則依後台登入驗證 adminRole 判定。
+    const isManager = cleanOperator ? isSupervisorOrAdminStaff(staffObj) : Boolean(adminRole);
 
     const raw = await db.read('announcements.json');
     let list = Array.isArray(raw) ? [...raw] : [];
