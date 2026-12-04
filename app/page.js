@@ -202,6 +202,13 @@ export default function HomePage() {
   const [savingSurveyUrl, setSavingSurveyUrl] = useState(false);
   const [showSurveyUrlEditor, setShowSurveyUrlEditor] = useState(false);
 
+  // 【📢 科內公告區與會議紀錄反白右鍵設為公告】狀態
+  const [announcements, setAnnouncements] = useState([]);
+  const [showAllAnnouncements, setShowAllAnnouncements] = useState(false);
+  const [announcementCtxMenu, setAnnouncementCtxMenu] = useState(null); // { x, y, text, meetingId, meetingTitle }
+  const [announcementModal, setAnnouncementModal] = useState(null); // { mode: 'create'|'edit', id, title, content, announceDate, isPinned, sourceMeetingId, sourceMeetingTitle }
+  const [savingAnnouncement, setSavingAnnouncement] = useState(false);
+
   const showToast = (msg) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(''), 4500);
@@ -378,7 +385,10 @@ export default function HomePage() {
 
   const fetchAllData = async () => {
     try {
-      const res = await fetch('/api/meetings');
+      const [res, annRes] = await Promise.all([
+        fetch('/api/meetings'),
+        fetch('/api/announcements', { cache: 'no-store' }).catch(() => null)
+      ]);
       const data = await res.json();
       const loadedMeetings = data.meetings || [];
       const loadedStaff = data.staff || [];
@@ -386,6 +396,12 @@ export default function HomePage() {
       setStaffList(loadedStaff);
       setSettings(data.settings || {});
       setAdminRole(data.adminRole || null);
+      if (annRes && annRes.ok) {
+        try {
+          const annData = await annRes.json();
+          setAnnouncements(Array.isArray(annData.announcements) ? annData.announcements : []);
+        } catch {}
+      }
 
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
@@ -422,6 +438,155 @@ export default function HomePage() {
   useEffect(() => {
     fetchAllData();
   }, []);
+
+  // 關閉自訂右鍵「設為公告」選單（點選外部、捲動或按 ESC）
+  useEffect(() => {
+    if (!announcementCtxMenu) return;
+    const closeMenu = () => setAnnouncementCtxMenu(null);
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setAnnouncementCtxMenu(null);
+    };
+    window.addEventListener('click', closeMenu);
+    window.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('click', closeMenu);
+      window.removeEventListener('scroll', closeMenu, true);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [announcementCtxMenu]);
+
+  // ==================== 📢 科內公告區：反白右鍵設為公告 ＆ 主管維護操作 ====================
+  const handleMeetingContentContextMenu = (e, meeting) => {
+    if (!currentUser || !meeting) return;
+    const selectedText = String(window.getSelection?.()?.toString() || '').trim();
+    if (!selectedText) return; // 沒有反白選取文字時不攔截，維持瀏覽器原本右鍵選單
+    e.preventDefault();
+    const menuW = 260;
+    const menuH = 148;
+    const safeX = Math.max(10, Math.min(e.clientX, window.innerWidth - menuW - 10));
+    const safeY = Math.max(10, Math.min(e.clientY, window.innerHeight - menuH - 10));
+    setAnnouncementCtxMenu({
+      x: safeX,
+      y: safeY,
+      text: selectedText,
+      meetingId: meeting.id || '',
+      meetingTitle: meeting.title || ''
+    });
+  };
+
+  const openCreateAnnouncementModal = ({ content = '', sourceMeetingId = '', sourceMeetingTitle = '' } = {}) => {
+    setAnnouncementCtxMenu(null);
+    setAnnouncementModal({
+      mode: 'create',
+      id: '',
+      title: '',
+      content,
+      announceDate: new Date().toISOString().slice(0, 10),
+      isPinned: false,
+      sourceMeetingId,
+      sourceMeetingTitle
+    });
+  };
+
+  const openEditAnnouncementModal = (ann) => {
+    setAnnouncementModal({
+      mode: 'edit',
+      id: ann.id,
+      title: ann.title || '',
+      content: ann.content || '',
+      announceDate: ann.announceDate || new Date().toISOString().slice(0, 10),
+      isPinned: Boolean(ann.isPinned),
+      sourceMeetingId: ann.sourceMeetingId || '',
+      sourceMeetingTitle: ann.sourceMeetingTitle || ''
+    });
+  };
+
+  const handleSaveAnnouncement = async (e) => {
+    e.preventDefault();
+    if (!announcementModal || !announcementModal.content.trim()) {
+      alert('請輸入公告內容！');
+      return;
+    }
+    setSavingAnnouncement(true);
+    try {
+      const res = await fetch('/api/announcements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: announcementModal.mode === 'edit' ? 'update' : 'create',
+          id: announcementModal.id,
+          operatorName: currentUser?.name || '',
+          title: announcementModal.title,
+          content: announcementModal.content,
+          announceDate: announcementModal.announceDate || new Date().toISOString().slice(0, 10),
+          isPinned: announcementModal.isPinned,
+          sourceMeetingId: announcementModal.sourceMeetingId,
+          sourceMeetingTitle: announcementModal.sourceMeetingTitle,
+          createdBy: currentUser?.name || ''
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAnnouncements(data.announcements || []);
+        setAnnouncementModal(null);
+        showToast(data.message || '📢 公告已儲存！');
+      } else {
+        alert(data.error || '儲存公告失敗');
+      }
+    } catch {
+      alert('網路連線異常，儲存公告失敗');
+    } finally {
+      setSavingAnnouncement(false);
+    }
+  };
+
+  const handleTogglePinAnnouncement = async (ann) => {
+    try {
+      const res = await fetch('/api/announcements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'toggle_pin',
+          id: ann.id,
+          operatorName: currentUser?.name || ''
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAnnouncements(data.announcements || []);
+        showToast(data.message || '📌 已更新公告置頂狀態');
+      } else {
+        alert(data.error || '更新置頂狀態失敗');
+      }
+    } catch {
+      alert('操作失敗，請稍後再試');
+    }
+  };
+
+  const handleDeleteAnnouncement = async (ann) => {
+    if (!window.confirm(`確定要刪除這則公告（${ann.announceDate}）嗎？`)) return;
+    try {
+      const res = await fetch('/api/announcements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'delete',
+          id: ann.id,
+          operatorName: currentUser?.name || ''
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAnnouncements(data.announcements || []);
+        showToast(data.message || '🗑️ 已刪除公告');
+      } else {
+        alert(data.error || '刪除公告失敗');
+      }
+    } catch {
+      alert('刪除公告發生錯誤');
+    }
+  };
 
   // 當切換「首頁」或「歷史紀錄專區」時，預設回到乾淨的會議列表（點進去才顯示會議內容）
   useEffect(() => {
@@ -2584,6 +2749,206 @@ export default function HomePage() {
         </div>
       </div>
 
+      {/* ==================== 📢 科內公告區（支援從會議紀錄反白右鍵設為公告、附公告日期、主管可維護刪除） ==================== */}
+      {!activeMeeting && (announcements.length > 0 || isSupervisorOrAdminUser(currentUser)) && (
+        <div
+          className="card no-print"
+          style={{
+            marginBottom: '1rem',
+            padding: '1rem 1.15rem',
+            background: '#fffbeb',
+            border: '1.5px solid #f59e0b'
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '0.5rem',
+              marginBottom: announcements.length > 0 ? '0.7rem' : '0.35rem'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              <span style={{ fontWeight: 800, fontSize: '1.05rem', color: '#92400e' }}>
+                📢 科內重要公告區（{announcements.length} 則）
+              </span>
+              {isSupervisorOrAdminUser(currentUser) && (
+                <span style={{ fontSize: '0.76rem', color: '#b45309' }}>
+                  （主管可直接維護／刪除；亦可在會議紀錄內反白文字按右鍵設為公告）
+                </span>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+              {announcements.length > 4 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllAnnouncements((prev) => !prev)}
+                  className="btn btn-secondary"
+                  style={{ padding: '0.3rem 0.7rem', fontSize: '0.78rem', background: '#ffffff' }}
+                >
+                  {showAllAnnouncements ? '▲ 收合部分公告' : `▼ 展開全部 (${announcements.length})`}
+                </button>
+              )}
+              {isSupervisorOrAdminUser(currentUser) && (
+                <button
+                  type="button"
+                  onClick={() => openCreateAnnouncementModal()}
+                  className="btn"
+                  style={{
+                    padding: '0.32rem 0.8rem',
+                    fontSize: '0.8rem',
+                    background: '#d97706',
+                    color: '#ffffff'
+                  }}
+                >
+                  <Plus size={14} /> 新增公告
+                </button>
+              )}
+            </div>
+          </div>
+
+          {announcements.length === 0 ? (
+            <div style={{ fontSize: '0.84rem', color: '#92400e' }}>
+              目前尚無公告。主管可點右上角「➕ 新增公告」，或在任一場會議紀錄中反白選取重點文字後按<strong>滑鼠右鍵 ➔ 設為科內公告</strong>！
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+              {(showAllAnnouncements ? announcements : announcements.slice(0, 4)).map((ann) => {
+                const sourceMtg = ann.sourceMeetingId
+                  ? meetings.find((m) => m.id === ann.sourceMeetingId && canViewMeetingMinutesContent(m, currentUser))
+                  : null;
+                return (
+                  <div
+                    key={ann.id}
+                    style={{
+                      background: '#ffffff',
+                      border: ann.isPinned ? '1.5px solid #d97706' : '1px solid #fde68a',
+                      borderRadius: '10px',
+                      padding: '0.7rem 0.9rem',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      flexWrap: 'wrap',
+                      gap: '0.6rem'
+                    }}
+                  >
+                    <div style={{ flex: '1 1 320px', minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.28rem' }}>
+                        <span
+                          className="badge"
+                          style={{
+                            background: '#fef3c7',
+                            color: '#92400e',
+                            fontSize: '0.76rem',
+                            fontWeight: 800
+                          }}
+                        >
+                          📅 {ann.announceDate || (ann.createdAt || '').slice(0, 10)}
+                        </span>
+                        {ann.isPinned && (
+                          <span
+                            className="badge"
+                            style={{ background: '#dc2626', color: '#ffffff', fontSize: '0.72rem' }}
+                          >
+                            📌 置頂
+                          </span>
+                        )}
+                        {ann.title && (
+                          <strong style={{ fontSize: '0.93rem', color: '#0f172a' }}>{ann.title}</strong>
+                        )}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: '0.9rem',
+                          color: '#1e293b',
+                          lineHeight: 1.6,
+                          whiteSpace: 'pre-wrap',
+                          wordBreak: 'break-word'
+                        }}
+                      >
+                        {ann.content}
+                      </div>
+                      <div
+                        style={{
+                          marginTop: '0.3rem',
+                          fontSize: '0.75rem',
+                          color: '#64748b',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.6rem',
+                          flexWrap: 'wrap'
+                        }}
+                      >
+                        <span>發布人：{ann.createdBy || '主管'}</span>
+                        {ann.sourceMeetingTitle &&
+                          (sourceMtg ? (
+                            <button
+                              type="button"
+                              onClick={() => setActiveMeetingId(sourceMtg.id)}
+                              style={{
+                                background: '#eff6ff',
+                                color: '#1d4ed8',
+                                border: '1px solid #bfdbfe',
+                                borderRadius: '999px',
+                                padding: '0.1rem 0.55rem',
+                                fontSize: '0.73rem',
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              📄 來源：{ann.sourceMeetingTitle}
+                            </button>
+                          ) : (
+                            <span>📄 來源：{ann.sourceMeetingTitle}</span>
+                          ))}
+                      </div>
+                    </div>
+
+                    {isSupervisorOrAdminUser(currentUser) && (
+                      <div style={{ display: 'flex', gap: '0.32rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePinAnnouncement(ann)}
+                          className="btn btn-secondary"
+                          style={{
+                            padding: '0.26rem 0.55rem',
+                            fontSize: '0.75rem',
+                            background: ann.isPinned ? '#fef3c7' : '#ffffff',
+                            color: '#92400e',
+                            borderColor: '#fcd34d'
+                          }}
+                          title={ann.isPinned ? '取消置頂' : '置頂此公告'}
+                        >
+                          📌 {ann.isPinned ? '取消置頂' : '置頂'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditAnnouncementModal(ann)}
+                          className="btn btn-secondary"
+                          style={{ padding: '0.26rem 0.55rem', fontSize: '0.75rem' }}
+                        >
+                          ✏️ 編輯
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAnnouncement(ann)}
+                          className="btn btn-danger"
+                          style={{ padding: '0.26rem 0.55rem', fontSize: '0.75rem' }}
+                        >
+                          🗑️ 刪除
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* 若有指派給該同仁的待辦事項，於首頁顯示快速回報面板 */}
       {activeZone === 'home' && myAssignedTasks.filter((t) => t.status !== '已完成').length > 0 && (
         <div className="card no-print" style={{ marginBottom: '1rem', background: '#faf5ff', borderColor: '#e9d5ff' }}>
@@ -3250,9 +3615,23 @@ export default function HomePage() {
         )
       ) : (
         /* ==================== 點進去後才顯示：單篇會議紀錄完整檢視與簽核專區 ==================== */
-        <div className="glass-panel animate-fade-in" style={{ minWidth: '0' }}>
+        <div
+          className="glass-panel animate-fade-in"
+          style={{ minWidth: '0' }}
+          onContextMenu={(e) => handleMeetingContentContextMenu(e, activeMeeting)}
+        >
           {/* 頂部返回列表按鈕列 */}
-          <div className="no-print" style={{ marginBottom: '0.9rem' }}>
+          <div
+            className="no-print"
+            style={{
+              marginBottom: '0.9rem',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '0.5rem'
+            }}
+          >
             <button
               type="button"
               onClick={() => {
@@ -3271,6 +3650,9 @@ export default function HomePage() {
             >
               ⬅️ 返回{activeZone === 'home' ? '「首頁・待簽閱清單」' : '「📚 歷史紀錄專區清單」'}
             </button>
+            <span style={{ fontSize: '0.78rem', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', padding: '0.25rem 0.65rem', borderRadius: '999px', fontWeight: 600 }}>
+              📢 提示：反白選取會議紀錄文字後按「滑鼠右鍵」即可設為科內公告
+            </span>
           </div>
 
           {/* 若為管理員退回重簽，顯示醒目提醒 */}
@@ -6024,6 +6406,14 @@ export default function HomePage() {
                 )}
                 <button
                   type="button"
+                  onClick={() => setShowSurveyUrlEditor(!showSurveyUrlEditor)}
+                  className="btn btn-secondary"
+                  style={{ padding: '0.45rem 0.85rem', fontSize: '0.84rem' }}
+                >
+                  ⚙️ {showSurveyUrlEditor ? '收起網址設定' : '設定 / 修改問卷系統網址'}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowSurveyModal(false)}
                   className="btn btn-secondary"
                   style={{ padding: '0.45rem 0.85rem', fontSize: '0.84rem' }}
@@ -6099,6 +6489,237 @@ export default function HomePage() {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* 會議紀錄反白文字自訂右鍵選單（設為科內公告 / 複製） */}
+      {announcementCtxMenu && (
+        <div
+          className="no-print"
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            position: 'fixed',
+            top: `${announcementCtxMenu.y}px`,
+            left: `${announcementCtxMenu.x}px`,
+            zIndex: 10040,
+            background: '#ffffff',
+            border: '1.5px solid #f59e0b',
+            borderRadius: '12px',
+            boxShadow: '0 16px 36px rgba(15, 23, 42, 0.28)',
+            padding: '0.45rem',
+            width: '250px'
+          }}
+        >
+          <div
+            style={{
+              fontSize: '0.74rem',
+              color: '#64748b',
+              padding: '0.25rem 0.5rem 0.4rem 0.5rem',
+              borderBottom: '1px solid #f1f5f9',
+              marginBottom: '0.35rem',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap'
+            }}
+            title={announcementCtxMenu.text}
+          >
+            已選取：「{announcementCtxMenu.text}」
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              openCreateAnnouncementModal({
+                content: announcementCtxMenu.text,
+                sourceMeetingId: announcementCtxMenu.meetingId,
+                sourceMeetingTitle: announcementCtxMenu.meetingTitle
+              })
+            }
+            style={{
+              width: '100%',
+              textAlign: 'left',
+              background: '#fffbeb',
+              color: '#92400e',
+              border: '1px solid #fde68a',
+              borderRadius: '8px',
+              padding: '0.52rem 0.7rem',
+              fontSize: '0.86rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              marginBottom: '0.3rem',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem'
+            }}
+          >
+            📢 設為科內公告
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(announcementCtxMenu.text);
+                showToast('📋 已複製選取文字');
+              } catch {}
+              setAnnouncementCtxMenu(null);
+            }}
+            style={{
+              width: '100%',
+              textAlign: 'left',
+              background: '#f8fafc',
+              color: '#334155',
+              border: '1px solid #e2e8f0',
+              borderRadius: '8px',
+              padding: '0.45rem 0.7rem',
+              fontSize: '0.82rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem'
+            }}
+          >
+            📋 複製選取文字
+          </button>
+        </div>
+      )}
+
+      {/* 新增 / 編輯公告視窗（含公告日期設定） */}
+      {announcementModal && (
+        <div
+          className="no-print"
+          onClick={() => setAnnouncementModal(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            zIndex: 10020,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+        >
+          <form
+            onSubmit={handleSaveAnnouncement}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#ffffff',
+              borderRadius: '16px',
+              width: '100%',
+              maxWidth: '580px',
+              padding: '1.35rem 1.5rem',
+              boxShadow: '0 25px 50px rgba(15, 23, 42, 0.35)',
+              border: '2px solid #f59e0b'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.9rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', color: '#92400e' }}>
+                {announcementModal.mode === 'edit' ? '✏️ 編輯科內公告' : '📢 設為科內公告'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAnnouncementModal(null)}
+                className="btn btn-secondary"
+                style={{ padding: '0.3rem 0.65rem', fontSize: '0.82rem' }}
+              >
+                ✕ 關閉
+              </button>
+            </div>
+
+            {announcementModal.sourceMeetingTitle && (
+              <div
+                style={{
+                  marginBottom: '0.85rem',
+                  padding: '0.45rem 0.75rem',
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  borderRadius: '8px',
+                  fontSize: '0.8rem',
+                  color: '#1e40af',
+                  fontWeight: 600
+                }}
+              >
+                📄 摘錄來源會議：{announcementModal.sourceMeetingTitle}
+              </div>
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.75rem', marginBottom: '0.85rem' }}>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>📅 公告日期 *</label>
+                <input
+                  type="date"
+                  required
+                  value={announcementModal.announceDate}
+                  onChange={(e) => setAnnouncementModal({ ...announcementModal, announceDate: e.target.value })}
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>📌 公告標題（選填）</label>
+                <input
+                  type="text"
+                  value={announcementModal.title}
+                  onChange={(e) => setAnnouncementModal({ ...announcementModal, title: e.target.value })}
+                  placeholder="例如：CT 品保作業異動通知"
+                />
+              </div>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: '0.85rem' }}>
+              <label>📝 公告內容敘述 *</label>
+              <textarea
+                rows={5}
+                required
+                value={announcementModal.content}
+                onChange={(e) => setAnnouncementModal({ ...announcementModal, content: e.target.value })}
+                placeholder="請輸入公告內容（可於會議紀錄反白文字按右鍵自動帶入）"
+              />
+            </div>
+
+            {isSupervisorOrAdminUser(currentUser) && (
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  fontSize: '0.88rem',
+                  color: '#92400e',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  marginBottom: '1rem'
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(announcementModal.isPinned)}
+                  onChange={(e) => setAnnouncementModal({ ...announcementModal, isPinned: e.target.checked })}
+                />
+                📌 將此公告置頂於公告區最上方
+              </label>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button
+                type="button"
+                onClick={() => setAnnouncementModal(null)}
+                className="btn btn-secondary"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={savingAnnouncement}
+                className="btn"
+                style={{ background: '#d97706', color: '#ffffff' }}
+              >
+                <Save size={15} />{' '}
+                {savingAnnouncement
+                  ? '儲存中...'
+                  : announcementModal.mode === 'edit'
+                  ? '💾 儲存公告修改'
+                  : '📢 確認發布公告'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
